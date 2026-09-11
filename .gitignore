@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# 运行时产物
+Task/*.bak
+Task/*.bak.*
+Task/*.log

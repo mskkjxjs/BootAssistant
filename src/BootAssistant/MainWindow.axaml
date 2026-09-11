@@ -1,0 +1,100 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:BootAssistant.ViewModels"
+        mc:Ignorable="d" d:DesignWidth="1040" d:DesignHeight="700"
+        x:Class="BootAssistant.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="开机助手"
+        Width="1040" Height="700"
+        MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterScreen">
+
+    <DockPanel Margin="18" LastChildFill="True">
+
+        <!-- 任务目录 -->
+        <Border DockPanel.Dock="Top" Padding="14,10" CornerRadius="10" Background="#0F808080" Margin="0,0,0,14">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Grid.Column="0" Text="任务目录" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <TextBox Grid.Column="1" Text="{Binding TaskDirectory}" IsReadOnly="True"
+                         Background="Transparent" BorderThickness="0" VerticalAlignment="Center"/>
+                <Button Grid.Column="2" Content="打开目录" Margin="10,0,0,0" Command="{Binding OpenTaskDirectoryCommand}"/>
+            </Grid>
+        </Border>
+
+        <!-- 工具栏 -->
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+            <Button Content="刷新列表" Command="{Binding ReloadFromDirectoryCommand}"/>
+            <Button Content="从 bat 读取" Command="{Binding LoadFromBatsCommand}"/>
+            <Button Content="保存并生成 bat" Classes="accent" Command="{Binding SaveCommand}"/>
+            <Border Width="1" Margin="6,4" Background="#25808080"/>
+            <Button Content="运行 Login.bat" Command="{Binding RunLoginCommand}"/>
+            <Button Content="运行 Cron.bat" Command="{Binding RunCronCommand}"/>
+            <Border Width="1" Margin="6,4" Background="#25808080"/>
+            <TextBlock Text="运行环境" VerticalAlignment="Center"/>
+            <ComboBox ItemsSource="{Binding ShellOptions}" SelectedItem="{Binding PowerShellPath}" Width="170"/>
+            <TextBlock Text="{Binding SelectionSummary}" VerticalAlignment="Center" Margin="10,0,0,0" Opacity="0.75"/>
+            <TextBlock Text="● 有未保存的更改" IsVisible="{Binding IsDirty}" VerticalAlignment="Center" Foreground="#D97706"/>
+        </StackPanel>
+
+        <!-- 状态栏 -->
+        <Border DockPanel.Dock="Bottom" Margin="0,14,0,0" Padding="12,8" CornerRadius="8" Background="#14808080">
+            <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap"/>
+        </Border>
+
+        <!-- 自动化 -->
+        <Border DockPanel.Dock="Bottom" Margin="0,14,0,0" Padding="14,12" CornerRadius="10" Background="#0F808080">
+            <StackPanel Spacing="10">
+                <TextBlock Text="自动化" FontWeight="SemiBold"/>
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <ToggleSwitch IsChecked="{Binding AutoStartEnabled}" OnContent="开机自启" OffContent="开机自启"/>
+                    <TextBlock Text="登录时静默运行 Login.bat" VerticalAlignment="Center" Opacity="0.65"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <ToggleSwitch IsChecked="{Binding CronEnabled}" OnContent="定时任务" OffContent="定时任务"/>
+                    <TextBlock Text="每隔" VerticalAlignment="Center"/>
+                    <NumericUpDown Value="{Binding CronIntervalMinutes}" Minimum="1" Maximum="1440"
+                                   Increment="5" Width="130" FormatString="0"/>
+                    <TextBlock Text="分钟静默运行 Cron.bat" VerticalAlignment="Center" Opacity="0.65"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- 脚本列表 -->
+        <DataGrid x:CompileBindings="False"
+                  ItemsSource="{Binding Scripts}"
+                  SelectedItem="{Binding SelectedScript}"
+                  AutoGenerateColumns="False"
+                  GridLinesVisibility="Horizontal"
+                  CanUserReorderColumns="False"
+                  SelectionMode="Single">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="脚本文件" Binding="{Binding FileName}" IsReadOnly="True" Width="2*"/>
+                <DataGridTextColumn Header="说明" Binding="{Binding Comment}" IsReadOnly="True" Width="3*"/>
+                <DataGridTemplateColumn Header="延迟(秒)" Width="110" CanUserSort="False">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <NumericUpDown Value="{Binding DelaySeconds}" Minimum="0" Maximum="86400"
+                                           Increment="5" FormatString="0" ShowButtonSpinner="False"
+                                           Padding="8,2" Margin="0,2"
+                                           ToolTip.Tip="延迟多少秒后在后台启动该脚本（0 = 立即），不会拖慢其它脚本"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridCheckBoxColumn Header="登录启动" Binding="{Binding InLogin}" Width="100"/>
+                <DataGridCheckBoxColumn Header="定时任务" Binding="{Binding InCron}" Width="100"/>
+                <DataGridTemplateColumn Header="操作" Width="150" CanUserSort="False">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Button Content="运行" Command="{Binding RunCommand}" Padding="10,2"/>
+                                <Button Content="编辑" Command="{Binding EditCommand}" Padding="10,2"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>
