@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace>BootAssistant</RootNamespace>
-    <AssemblyName>开机助手</AssemblyName>
+    <AssemblyName>BootAssistant</AssemblyName>
     <Product>开机助手</Product>
     <AssemblyTitle>开机助手</AssemblyTitle>
     <Description>管理 Task 目录下的 Login.bat / Cron.bat 与 PowerShell 脚本关联关系</Description>
