@@ -65,6 +65,29 @@ dotnet publish src/BootAssistant -c Release -r win-x64 --self-contained true -p:
 
 发布完成后，`publish/Task/` 已经和 `BootAssistant.exe` 放在一起，直接把你自己的 `.ps1` 丢进去即可。
 
+### 发布 Release（自动构建）
+
+仓库自带了 `.github/workflows/release.yml`：**打一个 `v*` 标签并推送**，GitHub Actions 会自动
+构建自包含单文件版本（win-x64），把 `BootAssistant.exe` 和 `Task/` 一起打成 zip 发布到 Releases。
+
+```powershell
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+也可以到仓库的 **Actions → Release → Run workflow** 手动触发并填写标签。
+
+发布出的 zip 解压后就是可直接运行的一整套：
+
+```
+BootAssistant.exe
+Task/
+├─ Login.bat
+├─ Cron.bat
+├─ HideQQLogin.ps1
+└─ README.md
+```
+
 ## 目录结构
 
 ```
@@ -73,6 +96,7 @@ BootAssistant/
 ├─ LICENSE                 MIT
 ├─ README.md               本文件（中文）
 ├─ README.en.md            English readme
+├─ .github/workflows/      打标签即可自动发布 Release
 ├─ src/BootAssistant/      Avalonia 应用源码
 │  ├─ Models/              数据模型（脚本项、设置）
 │  ├─ Services/            扫描、bat 生成/解析、静默启动、本地化、注册表 / 计划任务

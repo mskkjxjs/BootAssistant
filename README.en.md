@@ -62,6 +62,30 @@ dotnet publish src/BootAssistant -c Release -r win-x64 --self-contained true -p:
 
 After publishing, `publish/Task/` sits next to `BootAssistant.exe` — just drop your own `.ps1` files in there.
 
+### Publishing a release (automated)
+
+The repository ships `.github/workflows/release.yml`: **push a `v*` tag** and GitHub Actions builds the
+self-contained single-file win-x64 build, zips `BootAssistant.exe` together with `Task/`, and publishes
+it to Releases.
+
+```powershell
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+You can also trigger it manually from **Actions → Release → Run workflow** and type the tag.
+
+The resulting zip extracts to a ready-to-run layout:
+
+```
+BootAssistant.exe
+Task/
+├─ Login.bat
+├─ Cron.bat
+├─ HideQQLogin.ps1
+└─ README.md
+```
+
 ## Repository layout
 
 ```
@@ -70,6 +94,7 @@ BootAssistant/
 ├─ LICENSE                 MIT
 ├─ README.md               Chinese readme
 ├─ README.en.md            this file
+├─ .github/workflows/      tag a release and let Actions build it
 ├─ src/BootAssistant/      Avalonia application source
 │  ├─ Models/              data models (script item, settings)
 │  ├─ Services/            scanning, bat generation/parsing, hidden launch, localization, registry / scheduled task

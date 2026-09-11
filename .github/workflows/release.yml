@@ -1,0 +1,70 @@
+name: Release
+
+# 打一个 v* 标签并推送即可自动发布；也可以在 Actions 页面手动触发并填写标签。
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要发布的版本标签，例如 v1.0.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Resolve tag
+        id: tag
+        shell: pwsh
+        run: |
+          $tag = if ('${{ inputs.tag }}') { '${{ inputs.tag }}' } else { '${{ github.ref_name }}' }
+          if ([string]::IsNullOrWhiteSpace($tag)) { throw '无法确定版本标签。' }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "tag=$tag"
+          Write-Host "将发布 $tag"
+
+      - name: Publish (win-x64, self-contained, single file)
+        run: >
+          dotnet publish src/BootAssistant/BootAssistant.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugType=none
+          -o publish
+
+      - name: Remove symbol files
+        shell: pwsh
+        run: Get-ChildItem -Path publish -Recurse -Include *.pdb | Remove-Item -Force -ErrorAction SilentlyContinue
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $zip = "BootAssistant-${{ steps.tag.outputs.tag }}-win-x64.zip"
+          Compress-Archive -Path publish\* -DestinationPath $zip
+          Write-Host "已生成 $zip"
+
+      - name: Create GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.tag.outputs.tag }}" `
+            "BootAssistant-${{ steps.tag.outputs.tag }}-win-x64.zip" `
+            --title "BootAssistant ${{ steps.tag.outputs.tag }}" `
+            --generate-notes

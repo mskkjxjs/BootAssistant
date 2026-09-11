@@ -8,3 +8,4 @@ obj/
 Task/*.bak
 Task/*.bak.*
 Task/*.log
+publish/
