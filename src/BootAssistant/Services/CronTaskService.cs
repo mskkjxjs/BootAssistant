@@ -8,7 +8,7 @@ namespace BootAssistant.Services;
 /// </summary>
 public static class CronTaskService
 {
-    public const string TaskName = "开机助手-Cron";
+    public const string TaskName = "BootAssistant-Cron";
 
     public static bool IsRegistered() => RunSchtasks("/Query", "/TN", TaskName).ExitCode == 0;
 

@@ -3,14 +3,14 @@ using BootAssistant.Models;
 
 namespace BootAssistant.Services;
 
-/// <summary>用户设置的读写，存放于 %AppData%\开机助手\settings.json。</summary>
+/// <summary>User settings, stored in %AppData%\BootAssistant\settings.json.</summary>
 public static class SettingsStore
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
     public static string SettingsDirectory { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "开机助手");
+        "BootAssistant");
 
     public static string FilePath { get; } = Path.Combine(SettingsDirectory, "settings.json");
 

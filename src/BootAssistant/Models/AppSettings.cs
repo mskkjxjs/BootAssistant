@@ -1,7 +1,7 @@
 namespace BootAssistant.Models;
 
 /// <summary>
-/// 持久化到 %AppData%\开机助手\settings.json 的用户设置。
+/// User settings persisted to %AppData%\BootAssistant\settings.json.
 /// </summary>
 public sealed class AppSettings
 {
@@ -16,4 +16,7 @@ public sealed class AppSettings
 
     /// <summary>Cron.bat 的执行间隔（分钟）。</summary>
     public int CronIntervalMinutes { get; set; } = 30;
+
+    /// <summary>界面语言代码（zh-CN 或 en），默认中文。</summary>
+    public string Language { get; set; } = "zh-CN";
 }

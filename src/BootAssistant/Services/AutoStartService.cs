@@ -9,7 +9,7 @@ namespace BootAssistant.Services;
 public static class AutoStartService
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "开机助手-Login";
+    private const string ValueName = "BootAssistant-Login";
 
     /// <summary>构造无窗口运行 bat 的命令行（供注册表与计划任务共用）。</summary>
     public static string BuildHiddenCommand(string batPath)

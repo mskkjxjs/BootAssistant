@@ -7,9 +7,9 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace>BootAssistant</RootNamespace>
     <AssemblyName>BootAssistant</AssemblyName>
-    <Product>开机助手</Product>
-    <AssemblyTitle>开机助手</AssemblyTitle>
-    <Description>管理 Task 目录下的 Login.bat / Cron.bat 与 PowerShell 脚本关联关系</Description>
+    <Product>Boot Assistant</Product>
+    <AssemblyTitle>Boot Assistant</AssemblyTitle>
+    <Description>Manage the PowerShell scripts wired into Login.bat / Cron.bat in the Task folder.</Description>
     <Version>1.0.0</Version>
     <LangVersion>latest</LangVersion>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>

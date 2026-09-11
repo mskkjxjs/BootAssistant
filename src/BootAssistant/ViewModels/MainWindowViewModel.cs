@@ -23,16 +23,27 @@ public partial class MainWindowViewModel : ObservableObject
         CronIntervalMinutes = Math.Clamp(settings.CronIntervalMinutes, 1, 1440);
         AutoStartEnabled = AutoStartService.IsEnabled();
         CronEnabled = CronTaskService.IsRegistered();
+        SelectedLanguage = LanguageOptions.FirstOrDefault(o => o.Code == settings.Language) ?? LanguageOption.Chinese;
 
         _suppressSideEffects = false;
 
+        Localization.Instance.PropertyChanged += OnLocalizationChanged;
+
         ReloadFromDirectory();
-        StatusMessage = "就绪。勾选脚本后点击“保存并生成 bat”。";
+        StatusMessage = L.Ready;
     }
 
     public ObservableCollection<ScriptItem> Scripts { get; } = [];
 
     public IReadOnlyList<string> ShellOptions { get; } = ["powershell.exe", "pwsh.exe"];
+
+    /// <summary>界面文案（随语言切换自动刷新）。</summary>
+    public Localization L => Localization.Instance;
+
+    public IReadOnlyList<LanguageOption> LanguageOptions { get; } = [LanguageOption.Chinese, LanguageOption.English];
+
+    [ObservableProperty]
+    private LanguageOption _selectedLanguage = LanguageOption.Chinese;
 
     [ObservableProperty]
     private string _taskDirectory = string.Empty;
@@ -78,7 +89,7 @@ public partial class MainWindowViewModel : ObservableObject
                 }
             }
 
-            return $"登录启动 {login} 个 · 定时任务 {cron} 个";
+            return L.SelectionSummaryText(login, cron);
         }
     }
 
@@ -114,11 +125,11 @@ public partial class MainWindowViewModel : ObservableObject
 
             IsDirty = false;
             RefreshSummary();
-            StatusMessage = $"已加载 {Scripts.Count} 个脚本：{TaskDirectory}";
+            StatusMessage = L.LoadedScripts(Scripts.Count, TaskDirectory);
         }
         catch (Exception ex)
         {
-            StatusMessage = "加载失败：" + ex.Message;
+            StatusMessage = L.LoadFailed(ex.Message);
         }
     }
 
@@ -139,11 +150,11 @@ public partial class MainWindowViewModel : ObservableObject
 
             IsDirty = false;
             RefreshSummary();
-            StatusMessage = "已根据 bat 文件内容刷新关联关系。";
+            StatusMessage = L.RefreshedFromBats;
         }
         catch (Exception ex)
         {
-            StatusMessage = "读取 bat 失败：" + ex.Message;
+            StatusMessage = L.ReadBatFailed(ex.Message);
         }
     }
 
@@ -158,7 +169,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         ApplyAutomation(report: false);
         SaveSettings();
-        StatusMessage = $"已保存并生成 bat（{SelectionSummary}）。";
+        StatusMessage = L.SavedAndGenerated(SelectionSummary);
     }
 
     [RelayCommand]
@@ -188,7 +199,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusMessage = "打开目录失败：" + ex.Message;
+            StatusMessage = L.OpenFolderFailed(ex.Message);
         }
     }
 
@@ -212,12 +223,12 @@ public partial class MainWindowViewModel : ObservableObject
 
             SaveSettings();
             StatusMessage = value
-                ? "已启用开机自启：登录时静默运行 Login.bat。"
-                : "已关闭开机自启。";
+                ? L.AutoStartEnabledMessage
+                : L.AutoStartDisabledMessage;
         }
         catch (Exception ex)
         {
-            StatusMessage = "设置开机自启失败：" + ex.Message;
+            StatusMessage = L.AutoStartFailed(ex.Message);
             _suppressSideEffects = true;
             AutoStartEnabled = !value;
             _suppressSideEffects = false;
@@ -244,12 +255,12 @@ public partial class MainWindowViewModel : ObservableObject
 
             SaveSettings();
             StatusMessage = value
-                ? $"已启用定时任务：每 {CronIntervalMinutes} 分钟静默运行 Cron.bat。"
-                : "已关闭定时任务。";
+                ? L.CronEnabledMessage((int)CronIntervalMinutes)
+                : L.CronDisabledMessage;
         }
         catch (Exception ex)
         {
-            StatusMessage = "设置定时任务失败：" + ex.Message;
+            StatusMessage = L.CronFailed(ex.Message);
             _suppressSideEffects = true;
             CronEnabled = !value;
             _suppressSideEffects = false;
@@ -273,11 +284,11 @@ public partial class MainWindowViewModel : ObservableObject
         try
         {
             CronTaskService.Register(BatchFileService.GetPath(TaskDirectory, TaskKind.Cron), (int)value);
-            StatusMessage = $"定时任务已更新为每 {(int)value} 分钟运行一次。";
+            StatusMessage = L.CronUpdatedMessage((int)value);
         }
         catch (Exception ex)
         {
-            StatusMessage = "更新定时任务失败：" + ex.Message;
+            StatusMessage = L.CronUpdateFailed(ex.Message);
         }
     }
 
@@ -289,7 +300,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         SaveSettings();
-        StatusMessage = $"已切换 PowerShell 为 {value}，请点击“保存并生成 bat”使其生效。";
+        StatusMessage = L.PowerShellSwitched(value);
     }
 
     private bool WriteBats()
@@ -320,7 +331,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusMessage = "写入 bat 失败：" + ex.Message;
+            StatusMessage = L.SaveFailed(ex.Message);
             return false;
         }
     }
@@ -341,12 +352,12 @@ public partial class MainWindowViewModel : ObservableObject
 
             if (report)
             {
-                StatusMessage = "自动化设置已同步。";
+                StatusMessage = L.AutomationSynced;
             }
         }
         catch (Exception ex)
         {
-            StatusMessage = "自动化设置同步失败：" + ex.Message;
+            StatusMessage = L.AutomationSyncFailed(ex.Message);
         }
     }
 
@@ -379,11 +390,11 @@ public partial class MainWindowViewModel : ObservableObject
         try
         {
             HiddenRunner.StartBat(BatchFileService.GetPath(TaskDirectory, kind));
-            StatusMessage = $"已静默运行 {BatchFileService.GetFileName(kind)}。";
+            StatusMessage = L.RanSilently(BatchFileService.GetFileName(kind));
         }
         catch (Exception ex)
         {
-            StatusMessage = $"运行 {BatchFileService.GetFileName(kind)} 失败：" + ex.Message;
+            StatusMessage = L.RunFailed(BatchFileService.GetFileName(kind), ex.Message);
         }
     }
 
@@ -392,11 +403,11 @@ public partial class MainWindowViewModel : ObservableObject
         try
         {
             HiddenRunner.StartPowerShell(PowerShellPath, item.FullPath);
-            StatusMessage = $"已静默运行 {item.FileName}。";
+            StatusMessage = L.RanSilently(item.FileName);
         }
         catch (Exception ex)
         {
-            StatusMessage = $"运行 {item.FileName} 失败：" + ex.Message;
+            StatusMessage = L.RunFailed(item.FileName, ex.Message);
         }
     }
 
@@ -408,7 +419,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusMessage = $"打开 {item.FileName} 失败：" + ex.Message;
+            StatusMessage = L.OpenFailed(item.FileName, ex.Message);
         }
     }
 
@@ -429,6 +440,33 @@ public partial class MainWindowViewModel : ObservableObject
         _settings.AutoStartEnabled = AutoStartEnabled;
         _settings.CronEnabled = CronEnabled;
         _settings.CronIntervalMinutes = (int)CronIntervalMinutes;
+        _settings.Language = SelectedLanguage.Code;
         SettingsStore.Save(_settings);
     }
+
+    partial void OnSelectedLanguageChanged(LanguageOption value)
+    {
+        Localization.Instance.Language = value.Code == "en" ? AppLanguage.English : AppLanguage.Chinese;
+
+        if (_suppressSideEffects)
+        {
+            return;
+        }
+
+        SaveSettings();
+    }
+
+    private void OnLocalizationChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        RefreshSummary();
+        StatusMessage = L.Ready;
+    }
+}
+
+/// <summary>语言下拉框的一个选项。</summary>
+public sealed record LanguageOption(string Code, string DisplayName)
+{
+    public static LanguageOption Chinese { get; } = new("zh-CN", "简体中文");
+
+    public static LanguageOption English { get; } = new("en", "English");
 }
