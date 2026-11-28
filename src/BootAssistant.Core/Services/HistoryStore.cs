@@ -8,6 +8,11 @@ namespace BootAssistant.Core.Services;
 /// </summary>
 public sealed class HistoryStore
 {
+    static HistoryStore()
+    {
+        SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_winsqlite3());
+    }
+
     private readonly PortablePaths _paths;
     private readonly string _connectionString;
     private bool _initialized;

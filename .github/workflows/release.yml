@@ -78,6 +78,7 @@ jobs:
 
           Copy-Item -Path publish/gui/BootAssistant.exe -Destination bundle/BootAssistant.exe -Force
           Copy-Item -Path publish/runner/BootAssistant.Runner.exe -Destination bundle/BootAssistant.Runner.exe -Force
+          Get-ChildItem -Path publish/runner -Filter "*.dll" -ErrorAction SilentlyContinue | Copy-Item -Destination bundle/ -Force
 
           $zipName = if ('${{ steps.ver.outputs.tag }}') {
             "BootAssistant-${{ steps.ver.outputs.tag }}-win-x64.zip"

@@ -82,6 +82,53 @@ public sealed class RunnerAndSchedulerIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void Runner_OutOfProcessExecutable_SucceedsOnRealMainThread()
+    {
+        string scriptPath = Path.Combine(_paths.ScriptsDirectory, "oop_check.ps1");
+        File.WriteAllText(scriptPath, "Write-Output 'OutOfProcessOK'\nexit 0", new UTF8Encoding(true));
+
+        TaskDefinition task = new()
+        {
+            Id = "ooptest001",
+            Name = "OutOfProcessRunnerTest",
+            ScriptPath = _paths.ToPortablePath(scriptPath),
+        };
+
+        ConfigStore cfgStore = new(_paths);
+        AppConfig cfg = cfgStore.Load();
+        cfg.Tasks.Add(task);
+        cfgStore.Save(cfg);
+
+        string runnerExe = Path.Combine(AppContext.BaseDirectory, "BootAssistant.Runner.exe");
+        Assert.True(File.Exists(runnerExe), $"Expected Runner exe at {runnerExe}");
+
+        ProcessStartInfo psi = new(runnerExe)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = _tempDir,
+        };
+        psi.ArgumentList.Add("run");
+        psi.ArgumentList.Add("--id");
+        psi.ArgumentList.Add(task.Id);
+        psi.ArgumentList.Add("--trigger");
+        psi.ArgumentList.Add("manual");
+        psi.ArgumentList.Add("--force");
+        psi.ArgumentList.Add("--base");
+        psi.ArgumentList.Add(_tempDir);
+
+        using Process proc = Process.Start(psi)!;
+        Assert.True(proc.WaitForExit(15_000));
+        Assert.Equal(0, proc.ExitCode);
+
+        HistoryStore history = new(_paths);
+        RunRecord? rec = history.GetLatestForTask(task.Id);
+        Assert.NotNull(rec);
+        Assert.Equal(RunStatus.Succeeded, rec.Status);
+        Assert.Contains("OutOfProcessOK", rec.OutputSummary);
+    }
+
+    [Fact]
     public async Task Runner_TimeoutTerminatesEntireChildProcessTreeViaJobObject()
     {
         string pidFile = Path.Combine(_tempDir, "grandchild.pid");

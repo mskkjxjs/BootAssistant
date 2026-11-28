@@ -76,32 +76,24 @@ public static class Program
         // Roll Cron triggers forward immediately so even long-running scripts never miss the next Cron slot
         syncService.RollCronTriggersIfNeeded(config, task);
 
-        string mutexName = $"Local\\BootAssistant_TaskRun_{PortablePaths.SanitizeFileSegment(task.Id)}";
-        string killEventName = $"Local\\BootAssistant_TaskKill_{PortablePaths.SanitizeFileSegment(task.Id)}";
+        string safeId = PortablePaths.SanitizeFileSegment(task.Id);
+        string locksDir = Path.Combine(paths.DataDirectory, "locks");
+        Directory.CreateDirectory(locksDir);
+        string lockFilePath = Path.Combine(locksDir, $"{safeId}.lock");
+        string killEventName = $"Local\\BootAssistant_TaskKill_{safeId}";
 
         using EventWaitHandle killEvent = new(false, EventResetMode.ManualReset, killEventName);
-        using Mutex? instanceMutex = task.Options.MultiInstancePolicy == MultiInstancePolicy.Parallel
-            ? null
-            : new Mutex(initiallyOwned: false, mutexName);
+        FileStream? instanceLock = null;
 
-        bool mutexAcquired = false;
         try
         {
-            if (instanceMutex is not null)
+            if (task.Options.MultiInstancePolicy != MultiInstancePolicy.Parallel)
             {
                 switch (task.Options.MultiInstancePolicy)
                 {
                     case MultiInstancePolicy.IgnoreNew:
-                        try
-                        {
-                            mutexAcquired = instanceMutex.WaitOne(0);
-                        }
-                        catch (AbandonedMutexException)
-                        {
-                            mutexAcquired = true;
-                        }
-
-                        if (!mutexAcquired)
+                        instanceLock = TryAcquireFileLock(lockFilePath);
+                        if (instanceLock is null)
                         {
                             RecordSkippedRun(historyStore, task, triggerSource, "Ignored because another instance is already running.");
                             return 0;
@@ -109,16 +101,8 @@ public static class Program
                         break;
 
                     case MultiInstancePolicy.Queue:
-                        try
-                        {
-                            mutexAcquired = instanceMutex.WaitOne(TimeSpan.FromHours(6));
-                        }
-                        catch (AbandonedMutexException)
-                        {
-                            mutexAcquired = true;
-                        }
-
-                        if (!mutexAcquired)
+                        instanceLock = await WaitAcquireFileLockAsync(lockFilePath, TimeSpan.FromHours(6)).ConfigureAwait(false);
+                        if (instanceLock is null)
                         {
                             RecordSkippedRun(historyStore, task, triggerSource, "Queue wait timed out.");
                             return 1;
@@ -126,15 +110,10 @@ public static class Program
                         break;
 
                     case MultiInstancePolicy.StopExisting:
-                        // Signal any running instance of this task to terminate its Job Object, then acquire the mutex
                         killEvent.Set();
                         try
                         {
-                            mutexAcquired = instanceMutex.WaitOne(TimeSpan.FromSeconds(10));
-                        }
-                        catch (AbandonedMutexException)
-                        {
-                            mutexAcquired = true;
+                            instanceLock = await WaitAcquireFileLockAsync(lockFilePath, TimeSpan.FromSeconds(10)).ConfigureAwait(false);
                         }
                         finally
                         {
@@ -272,11 +251,44 @@ public static class Program
         }
         finally
         {
-            if (mutexAcquired && instanceMutex is not null)
+            if (instanceLock is not null)
             {
-                instanceMutex.ReleaseMutex();
+                await instanceLock.DisposeAsync().ConfigureAwait(false);
             }
         }
+    }
+
+    private static FileStream? TryAcquireFileLock(string lockPath)
+    {
+        try
+        {
+            return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 1, FileOptions.DeleteOnClose);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static async Task<FileStream?> WaitAcquireFileLockAsync(string lockPath, TimeSpan timeout)
+    {
+        DateTimeOffset deadline = DateTimeOffset.UtcNow + timeout;
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            FileStream? fs = TryAcquireFileLock(lockPath);
+            if (fs is not null)
+            {
+                return fs;
+            }
+
+            await Task.Delay(150).ConfigureAwait(false);
+        }
+
+        return null;
     }
 
     private static int ExecuteElevateSyncCommand(
