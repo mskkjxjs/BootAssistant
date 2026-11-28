@@ -1,0 +1,171 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BootAssistant.App.ViewModels"
+             x:Class="BootAssistant.App.Views.HistoryView"
+             x:DataType="vm:HistoryViewModel">
+
+    <Grid RowDefinitions="Auto,Auto,*" ColumnDefinitions="1.15*,16,1.2*">
+        <!-- Header -->
+        <Grid Grid.Row="0" Grid.ColumnSpan="3" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,12">
+            <TextBlock Text="{Binding L[History_Title]}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="{Binding L[Btn_Refresh]}" Command="{Binding ReloadRecordsCommand}" Margin="0,0,8,0" />
+            <Button Grid.Column="2" Content="{Binding L[History_ClearAll]}" Command="{Binding ClearAllHistoryCommand}" />
+        </Grid>
+
+        <!-- Filter Bar -->
+        <Grid Grid.Row="1" Grid.ColumnSpan="3" ColumnDefinitions="*,190,160" Margin="0,0,0,12">
+            <TextBox Grid.Column="0"
+                     Text="{Binding SearchKeyword}"
+                     PlaceholderText="{Binding L[History_SearchPlaceholder]}"
+                     Margin="0,0,8,0" />
+            <ComboBox Grid.Column="1"
+                      ItemsSource="{Binding TaskFilters}"
+                      SelectedItem="{Binding SelectedTaskFilter}"
+                      HorizontalAlignment="Stretch"
+                      Margin="0,0,8,0" />
+            <ComboBox Grid.Column="2"
+                      ItemsSource="{Binding StatusFilters}"
+                      SelectedItem="{Binding SelectedStatusFilter}"
+                      HorizontalAlignment="Stretch" />
+        </Grid>
+
+        <!-- Left: Run Records Table + Pagination -->
+        <Border Grid.Row="2" Grid.Column="0" Classes="card" Padding="0">
+            <Grid RowDefinitions="*,Auto">
+                <DataGrid x:Name="HistoryGrid"
+                          ItemsSource="{Binding Records}"
+                          SelectedItem="{Binding SelectedRecord}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          GridLinesVisibility="Horizontal"
+                          SelectionMode="Single">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Binding="{Binding StartedAtText}" Width="125" />
+                        <DataGridTextColumn Binding="{Binding TaskName}" Width="1.5*" />
+                        <DataGridTextColumn Binding="{Binding TriggerDisplay}" Width="92" />
+                        <DataGridTextColumn Binding="{Binding DurationDisplay}" Width="82" />
+                        <DataGridTextColumn Binding="{Binding ExitCodeDisplay}" Width="68" />
+                        <DataGridTextColumn Binding="{Binding StatusDisplay}" Width="92" />
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <Border Grid.Row="1" Padding="12,8" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <Button Grid.Column="0" Content="◀" Command="{Binding PrevPageCommand}" Padding="12,4" />
+                        <TextBlock Grid.Column="1" Text="{Binding PageSummary}" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.8" />
+                        <Button Grid.Column="2" Content="▶" Command="{Binding NextPageCommand}" Padding="12,4" />
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Right: Stdout / Stderr Detail Viewer + Mini Stats -->
+        <Border Grid.Row="2" Grid.Column="2" Classes="card">
+            <Grid RowDefinitions="Auto,Auto,Auto,*">
+                <TextBlock Grid.Row="0"
+                           Text="{Binding L[History_SelectHint]}"
+                           IsVisible="{Binding !HasSelectedRecord}"
+                           Opacity="0.65"
+                           TextWrapping="Wrap" />
+
+                <!-- Per-task stats + mini trend bars -->
+                <Border Grid.Row="0"
+                        IsVisible="{Binding HasSelectedRecord}"
+                        Padding="10,8"
+                        Margin="0,0,0,10"
+                        CornerRadius="6"
+                        Background="#0F808080">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding TaskStatsText}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <ItemsControl Grid.Column="1" ItemsSource="{Binding TaskTrendBars}" VerticalAlignment="Bottom" Margin="10,0,0,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" Spacing="3" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:MiniRunBar">
+                                    <Border Width="6"
+                                            Height="{Binding BarHeight}"
+                                            VerticalAlignment="Bottom"
+                                            CornerRadius="2"
+                                            Background="{Binding ColorHex, Converter={StaticResource HexBrush}}"
+                                            ToolTip.Tip="{Binding Tooltip}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Grid>
+                </Border>
+
+                <!-- Log toolbar -->
+                <Grid Grid.Row="1"
+                      IsVisible="{Binding HasSelectedRecord}"
+                      ColumnDefinitions="*,Auto,Auto,Auto"
+                      Margin="0,0,0,10">
+                    <TextBox Grid.Column="0"
+                             Text="{Binding LogSearchKeyword}"
+                             PlaceholderText="{Binding L[History_LogFilterPlaceholder]}"
+                             Margin="0,0,8,0" />
+                    <CheckBox Grid.Column="1"
+                              Content="{Binding L[History_OnlyStderr]}"
+                              IsChecked="{Binding OnlyStderr}"
+                              Margin="0,0,8,0" />
+                    <Button Grid.Column="2"
+                            Content="{Binding L[History_CopyLog]}"
+                            Command="{Binding CopyFullLogCommand}"
+                            Margin="0,0,6,0" />
+                    <Button Grid.Column="3"
+                            Content="{Binding L[History_ExportLog]}"
+                            Command="{Binding ExportLogCommand}" />
+                </Grid>
+
+                <!-- Monospace log lines with stderr highlight -->
+                <Border Grid.Row="3"
+                        IsVisible="{Binding HasSelectedRecord}"
+                        CornerRadius="6"
+                        Padding="10"
+                        Background="#18000000">
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding FilteredLogLines}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:LogLineViewModel">
+                                    <Grid ColumnDefinitions="Auto,Auto,*" Margin="0,1">
+                                        <TextBlock Grid.Column="0"
+                                                   Text="{Binding Timestamp}"
+                                                   IsVisible="{Binding !IsHeader}"
+                                                   FontFamily="Consolas, Cascadia Mono, monospace"
+                                                   FontSize="12"
+                                                   Opacity="0.5"
+                                                   Margin="0,0,8,0" />
+                                        <TextBlock Grid.Column="1"
+                                                   Text="[ERR]"
+                                                   IsVisible="{Binding IsStderr}"
+                                                   Foreground="#EF4444"
+                                                   FontFamily="Consolas, Cascadia Mono, monospace"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Margin="0,0,6,0" />
+                                        <SelectableTextBlock Grid.Column="2"
+                                                             Text="{Binding Content}"
+                                                             FontFamily="Consolas, Cascadia Mono, monospace"
+                                                             FontSize="12.5"
+                                                             Foreground="#EF4444"
+                                                             IsVisible="{Binding IsStderr}"
+                                                             TextWrapping="Wrap" />
+                                        <SelectableTextBlock Grid.Column="2"
+                                                             Text="{Binding Content}"
+                                                             FontFamily="Consolas, Cascadia Mono, monospace"
+                                                             FontSize="12.5"
+                                                             Opacity="0.88"
+                                                             IsVisible="{Binding !IsStderr}"
+                                                             TextWrapping="Wrap" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

@@ -1,0 +1,383 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:BootAssistant.App.ViewModels"
+             xmlns:views="using:BootAssistant.App.Views"
+             xmlns:models="using:BootAssistant.Core.Models"
+             x:Class="BootAssistant.App.Views.TasksView"
+             x:DataType="vm:TasksViewModel">
+
+    <Grid>
+        <!-- Main Tasks Content -->
+        <Grid RowDefinitions="Auto,Auto,Auto,*">
+            <!-- Header Toolbar -->
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="0,0,0,12">
+                <TextBlock Text="{Binding L[Tasks_Title]}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" />
+
+                <ToggleButton Grid.Column="1"
+                              Content="{Binding L[Tasks_ViewCards]}"
+                              IsChecked="{Binding IsCardView}"
+                              Margin="0,0,8,0" />
+
+                <Button Grid.Column="2"
+                        Content="{Binding L[Tasks_ManageGroupsTags]}"
+                        Command="{Binding OpenOrganizerCommand}"
+                        Margin="0,0,8,0" />
+
+                <Button Grid.Column="3"
+                        Content="{Binding L[Btn_Refresh]}"
+                        Command="{Binding RefreshTasksCommand}"
+                        Margin="0,0,8,0" />
+
+                <Button Grid.Column="4"
+                        Content="{Binding L[Btn_NewTask]}"
+                        Classes="accent"
+                        Command="{Binding CreateNewTaskCommand}" />
+            </Grid>
+
+            <!-- Search & Multi-Filter Bar -->
+            <Grid Grid.Row="1" ColumnDefinitions="*,145,135,135,125" Margin="0,0,0,12">
+                <TextBox Grid.Column="0"
+                         Text="{Binding SearchText}"
+                         PlaceholderText="{Binding L[Tasks_SearchPlaceholder]}"
+                         Margin="0,0,8,0" />
+
+                <ComboBox Grid.Column="1"
+                          ItemsSource="{Binding GroupFilters}"
+                          SelectedItem="{Binding SelectedGroupFilter}"
+                          HorizontalAlignment="Stretch"
+                          Margin="0,0,8,0" />
+
+                <ComboBox Grid.Column="2"
+                          ItemsSource="{Binding TagFilters}"
+                          SelectedItem="{Binding SelectedTagFilter}"
+                          HorizontalAlignment="Stretch"
+                          Margin="0,0,8,0" />
+
+                <ComboBox Grid.Column="3"
+                          ItemsSource="{Binding StatusFilters}"
+                          SelectedItem="{Binding SelectedStatusFilter}"
+                          HorizontalAlignment="Stretch"
+                          Margin="0,0,8,0" />
+
+                <ComboBox Grid.Column="4"
+                          ItemsSource="{Binding TypeFilters}"
+                          SelectedItem="{Binding SelectedTypeFilter}"
+                          HorizontalAlignment="Stretch" />
+            </Grid>
+
+            <!-- Batch Multi-Select Action Bar -->
+            <Border Grid.Row="2"
+                    IsVisible="{Binding HasSelection}"
+                    Padding="12,8"
+                    Margin="0,0,0,10"
+                    CornerRadius="8"
+                    Background="#183B82F6">
+                <WrapPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding BatchSelectionText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <Button Content="{Binding L[Btn_SelectAll]}" Command="{Binding SelectAllCommand}" Margin="0,0,6,0" Padding="10,4" />
+                    <Button Content="✕" ToolTip.Tip="{Binding L[Btn_ClearSelection]}" Command="{Binding ClearSelectionCommand}" Margin="0,0,12,0" Padding="10,4" />
+
+                    <Button Content="{Binding L[Tasks_BatchEnable]}" Command="{Binding BatchSetEnabledCommand}" CommandParameter="true" Margin="0,0,6,0" Padding="10,4" />
+                    <Button Content="{Binding L[Tasks_BatchDisable]}" Command="{Binding BatchSetEnabledCommand}" CommandParameter="false" Margin="0,0,12,0" Padding="10,4" />
+
+                    <ComboBox ItemsSource="{Binding BatchTargetGroups}" SelectedItem="{Binding SelectedBatchGroup}" Width="135" Margin="0,0,4,0" />
+                    <Button Content="{Binding L[Tasks_BatchMoveGroup]}" Command="{Binding ApplyBatchMoveGroupCommand}" Margin="0,0,12,0" Padding="10,4" />
+
+                    <ComboBox ItemsSource="{Binding BatchTargetTags}" SelectedItem="{Binding SelectedBatchTag}" Width="120" Margin="0,0,4,0">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:TaskTag">
+                                <TextBlock Text="{Binding Name}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Content="{Binding L[Tasks_BatchAddTag]}" Command="{Binding ApplyBatchAddTagCommand}" Margin="0,0,12,0" Padding="10,4" />
+
+                    <Button Content="{Binding L[Tasks_BatchDelete]}" Foreground="#EF4444" Command="{Binding BatchDeleteCommand}" Padding="10,4" />
+                </WrapPanel>
+            </Border>
+
+            <!-- Empty State -->
+            <Border Grid.Row="3" Classes="card" IsVisible="{Binding IsEmpty}" VerticalAlignment="Top" Padding="32">
+                <TextBlock Text="{Binding L[Tasks_EmptyHint]}"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+            </Border>
+
+            <!-- Mode A: List View -->
+            <ScrollViewer Grid.Row="3"
+                          IsVisible="{Binding !IsCardView}"
+                          VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding FilteredTasks}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TaskRowViewModel">
+                            <Border Classes="card" Padding="14,10" Margin="0,0,6,8">
+                                <Border.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="{Binding L[Btn_RunNow]}" Command="{Binding RunNowCommand}" />
+                                        <MenuItem Header="{Binding L[Btn_Edit]}" Command="{Binding EditCommand}" />
+                                        <MenuItem Header="{Binding L[WinStyle_Menu]}">
+                                            <MenuItem Header="{Binding L[WinStyle_Hidden]}" Command="{Binding SetWindowStyleCommand}" CommandParameter="Hidden" />
+                                            <MenuItem Header="{Binding L[WinStyle_Minimized]}" Command="{Binding SetWindowStyleCommand}" CommandParameter="Minimized" />
+                                            <MenuItem Header="{Binding L[WinStyle_Normal]}" Command="{Binding SetWindowStyleCommand}" CommandParameter="Normal" />
+                                            <MenuItem Header="{Binding L[WinStyle_Maximized]}" Command="{Binding SetWindowStyleCommand}" CommandParameter="Maximized" />
+                                        </MenuItem>
+                                        <MenuItem Header="{Binding L[Btn_Duplicate]}" Command="{Binding DuplicateCommand}" />
+                                        <MenuItem Header="{Binding L[Btn_SaveAsTemplate]}" Command="{Binding SaveAsTemplateCommand}" />
+                                        <Separator />
+                                        <MenuItem Header="{Binding L[Btn_OpenLocation]}" Command="{Binding OpenLocationCommand}" />
+                                        <MenuItem Header="{Binding L[Btn_OpenEditor]}" Command="{Binding OpenExternalEditorCommand}" />
+                                        <MenuItem Header="{Binding L[Btn_ViewHistory]}" Command="{Binding ViewHistoryCommand}" />
+                                        <Separator />
+                                        <MenuItem Header="{Binding L[Btn_Delete]}" Command="{Binding DeleteCommand}" />
+                                    </ContextMenu>
+                                </Border.ContextMenu>
+
+                                <Grid ColumnDefinitions="Auto,50,2.2*,1.5*,140,165,Auto,Auto">
+                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" MinWidth="0" Margin="0,0,8,0" />
+
+                                    <!-- Type Badge -->
+                                    <Border Grid.Column="1"
+                                            Background="{Binding TypeColor, Converter={StaticResource HexBrush}, ConverterParameter=35}"
+                                            CornerRadius="6"
+                                            Padding="6,4"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding TypeBadge}"
+                                                   Foreground="{Binding TypeColor, Converter={StaticResource HexBrush}}"
+                                                   FontSize="11"
+                                                   FontWeight="Bold" />
+                                    </Border>
+
+                                    <!-- Name, Description, Group, WindowStyle & Tags -->
+                                    <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Center" Margin="6,0,12,0">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" />
+                                            <TextBlock Text="🛡" IsVisible="{Binding RequiresElevation}" ToolTip.Tip="{Binding L[Tip_UacAdmin]}" FontSize="12" VerticalAlignment="Center" />
+                                            <Border Padding="6,1" CornerRadius="4" Background="#14808080">
+                                                <TextBlock Text="{Binding GroupName}" FontSize="11" Opacity="0.75" />
+                                            </Border>
+                                            <Border Padding="6,1" CornerRadius="4" Background="#183B82F6">
+                                                <TextBlock Text="{Binding WindowStyleBadge}" FontSize="11" Foreground="#3B82F6" />
+                                            </Border>
+                                        </StackPanel>
+
+                                        <TextBlock Text="{Binding Description}"
+                                                   FontSize="12"
+                                                   Opacity="0.68"
+                                                   MaxLines="1"
+                                                   TextTrimming="CharacterEllipsis" />
+
+                                        <ItemsControl ItemsSource="{Binding Tags}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="models:TaskTag">
+                                                    <Border Padding="6,1"
+                                                            Margin="0,2,5,0"
+                                                            CornerRadius="4"
+                                                            Background="{Binding ColorHex, Converter={StaticResource HexBrush}, ConverterParameter=32}">
+                                                        <TextBlock Text="{Binding Name}"
+                                                                   FontSize="10.5"
+                                                                   Foreground="{Binding ColorHex, Converter={StaticResource HexBrush}}" />
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+
+                                    <!-- Trigger Summary -->
+                                    <TextBlock Grid.Column="3"
+                                               Text="{Binding TriggerSummary}"
+                                               FontSize="12.5"
+                                               VerticalAlignment="Center"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,10,0" />
+
+                                    <!-- Next Run -->
+                                    <StackPanel Grid.Column="4" VerticalAlignment="Center" Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding L[Tasks_NextRun]}" FontSize="11" Opacity="0.55" />
+                                        <TextBlock Text="{Binding NextRunText}" FontSize="12.5" />
+                                    </StackPanel>
+
+                                    <!-- Last Result -->
+                                    <StackPanel Grid.Column="5" VerticalAlignment="Center" Margin="0,0,10,0">
+                                        <TextBlock Text="{Binding L[Tasks_LastResult]}" FontSize="11" Opacity="0.55" />
+                                        <TextBlock Text="{Binding LastResultText}"
+                                                   FontSize="12"
+                                                   Foreground="{Binding LastStatusColor, Converter={StaticResource HexBrush}}" />
+                                    </StackPanel>
+
+                                    <!-- Enable Switch -->
+                                    <ToggleSwitch Grid.Column="6"
+                                                  IsChecked="{Binding IsEnabled}"
+                                                  OnContent=""
+                                                  OffContent=""
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,6,0" />
+
+                                    <!-- Quick Actions -->
+                                    <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Button Content="▶" ToolTip.Tip="{Binding L[Btn_RunNow]}" Command="{Binding RunNowCommand}" Padding="10,5" />
+                                        <Button Content="✎" ToolTip.Tip="{Binding L[Btn_Edit]}" Command="{Binding EditCommand}" Padding="10,5" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <!-- Mode B: Collapsible Grouped Cards View -->
+            <ScrollViewer Grid.Row="3"
+                          IsVisible="{Binding IsCardView}"
+                          VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding GroupedSections}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TaskGroupSectionViewModel">
+                            <StackPanel Spacing="8" Margin="0,0,0,16">
+                                <ToggleButton IsChecked="{Binding !IsCollapsed}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15" />
+                                        <TextBlock Text="{Binding Count, StringFormat='({0})'}" Opacity="0.65" />
+                                    </StackPanel>
+                                </ToggleButton>
+
+                                <ItemsControl ItemsSource="{Binding Items}" IsVisible="{Binding !IsCollapsed}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:TaskRowViewModel">
+                                            <Border Classes="card" Width="320" Margin="0,0,12,12" Padding="14">
+                                                <StackPanel Spacing="8">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                                        <Border Background="{Binding TypeColor, Converter={StaticResource HexBrush}, ConverterParameter=35}"
+                                                                CornerRadius="4" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding TypeBadge}"
+                                                                       Foreground="{Binding TypeColor, Converter={StaticResource HexBrush}}"
+                                                                       FontSize="11" FontWeight="Bold" />
+                                                        </Border>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                        <ToggleSwitch Grid.Column="2" IsChecked="{Binding IsEnabled}" OnContent="" OffContent="" />
+                                                    </Grid>
+
+                                                    <TextBlock Text="{Binding Description}" FontSize="12" Opacity="0.7" MaxLines="2" TextWrapping="Wrap" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <TextBlock Text="{Binding TriggerSummary}" FontSize="12" Foreground="#3B82F6" />
+                                                        <Border Padding="5,1" CornerRadius="4" Background="#183B82F6">
+                                                            <TextBlock Text="{Binding WindowStyleBadge}" FontSize="10.5" Foreground="#3B82F6" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding LastResultText}" FontSize="11.5" Foreground="{Binding LastStatusColor, Converter={StaticResource HexBrush}}" />
+
+                                                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                                        <Button Content="{Binding L[Btn_RunNow]}" Command="{Binding RunNowCommand}" Padding="10,4" />
+                                                        <Button Content="{Binding L[Btn_Edit]}" Command="{Binding EditCommand}" Padding="10,4" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- Group & Tag Organizer Modal -->
+        <Grid Background="#66000000" IsVisible="{Binding IsOrganizerOpen}">
+            <Border Classes="card" Width="560" MaxHeight="620" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20"
+                    Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <TextBlock Text="{Binding L[Tasks_ManageGroupsTags]}" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,12" />
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="16" Margin="0,0,6,0">
+                            <!-- Groups -->
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="{Binding L[Organize_GroupsTitle]}" FontWeight="SemiBold" />
+                                <ItemsControl ItemsSource="{Binding OrganizerGroups}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:EditableGroupItemViewModel">
+                                            <Grid ColumnDefinitions="*,8,Auto" Margin="0,2">
+                                                <TextBox Grid.Column="0" Text="{Binding Name}" />
+                                                <Button Grid.Column="2" Content="✕" Command="{Binding DeleteCommand}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Grid ColumnDefinitions="*,8,Auto">
+                                    <TextBox Grid.Column="0" Text="{Binding NewOrganizerGroupName}" PlaceholderText="{Binding L[Organize_NewGroupPlaceholder]}" />
+                                    <Button Grid.Column="2" Content="+" Command="{Binding AddGroupInOrganizerCommand}" />
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- Tags -->
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="{Binding L[Organize_TagsTitle]}" FontWeight="SemiBold" />
+                                <ItemsControl ItemsSource="{Binding OrganizerTags}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:EditableTagItemViewModel">
+                                            <Grid ColumnDefinitions="*,8,100,8,Auto" Margin="0,2">
+                                                <TextBox Grid.Column="0" Text="{Binding Name}" />
+                                                <TextBox Grid.Column="2" Text="{Binding ColorHex}" />
+                                                <Button Grid.Column="4" Content="✕" Command="{Binding DeleteCommand}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Grid ColumnDefinitions="*,8,100,8,Auto">
+                                    <TextBox Grid.Column="0" Text="{Binding NewOrganizerTagName}" PlaceholderText="{Binding L[Organize_NewTagPlaceholder]}" />
+                                    <TextBox Grid.Column="2" Text="{Binding NewOrganizerTagColor}" PlaceholderText="#10B981" />
+                                    <Button Grid.Column="4" Content="+" Command="{Binding AddTagInOrganizerCommand}" />
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <Button Grid.Row="2" Content="{Binding L[Btn_Save]}" Classes="accent" HorizontalAlignment="Right" Margin="0,14,0,0"
+                            Command="{Binding CloseAndSaveOrganizerCommand}" />
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Save As Template Modal -->
+        <Grid Background="#66000000" IsVisible="{Binding IsSaveTemplateOpen}">
+            <Border Classes="card" Width="460" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20"
+                    Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="{Binding L[Btn_SaveAsTemplate]}" FontSize="18" FontWeight="SemiBold" />
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding L[TplModal_Name]}" FontSize="12.5" Opacity="0.85" />
+                        <TextBox Text="{Binding SaveTemplateName}" PlaceholderText="{Binding L[TplModal_NamePlaceholder]}" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding L[TplModal_Category]}" FontSize="12.5" Opacity="0.85" />
+                        <TextBox Text="{Binding SaveTemplateCategory}" PlaceholderText="{Binding L[TplModal_CategoryPlaceholder]}" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding L[TplModal_Desc]}" FontSize="12.5" Opacity="0.85" />
+                        <TextBox Text="{Binding SaveTemplateDescription}" PlaceholderText="{Binding L[TplModal_DescPlaceholder]}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Content="{Binding L[Btn_Cancel]}" Command="{Binding CancelSaveAsTemplateCommand}" />
+                        <Button Content="{Binding L[Btn_Save]}" Classes="accent" Command="{Binding ConfirmSaveAsTemplateCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Task Editor Drawer Overlay -->
+        <views:TaskEditorView DataContext="{Binding Editor}" />
+    </Grid>
+</UserControl>

@@ -1,0 +1,96 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BootAssistant.App.ViewModels"
+             x:Class="BootAssistant.App.Views.TemplatesView"
+             x:DataType="vm:TemplatesViewModel">
+
+    <Grid RowDefinitions="Auto,*" ColumnDefinitions="360,16,*">
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Grid.ColumnSpan="3" Spacing="4" Margin="0,0,0,14">
+            <TextBlock Text="{Binding L[Templates_Title]}" FontSize="24" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding L[Templates_Subtitle]}" Opacity="0.7" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- Left: Template List -->
+        <Border Grid.Row="1" Grid.Column="0" Classes="card" Padding="8">
+            <ListBox ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TemplateCardViewModel">
+                        <StackPanel Spacing="4" Margin="4,6">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <Border Grid.Column="1" Padding="6,2" CornerRadius="4" Background="#253B82F6" Margin="6,0,0,0">
+                                    <TextBlock Text="{Binding BadgeText}" FontSize="11" Foreground="#3B82F6" />
+                                </Border>
+                            </Grid>
+                            <TextBlock Text="{Binding DisplayDescription}" FontSize="12" Opacity="0.72" MaxLines="2" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding TriggerHint}" FontSize="11" Foreground="#10B981" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+
+        <!-- Right: Parameter Form & Live Script Preview -->
+        <Border Grid.Row="1" Grid.Column="2" Classes="card" IsVisible="{Binding HasSelectedTemplate}">
+            <Grid RowDefinitions="Auto,Auto,*,Auto">
+                <StackPanel Grid.Row="0" Spacing="10" Margin="0,0,0,12">
+                    <TextBlock Text="{Binding L[Templates_ParamForm]}" FontSize="16" FontWeight="SemiBold" />
+
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding L[Editor_TaskName]}" FontSize="12.5" Opacity="0.85" />
+                        <TextBox Text="{Binding TaskNameInput}" />
+                    </StackPanel>
+
+                    <ItemsControl ItemsSource="{Binding ParameterInputs}" IsVisible="{Binding HasParameters}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TemplateParamInputViewModel">
+                                <StackPanel Spacing="4" Margin="0,6,0,0">
+                                    <TextBlock Text="{Binding Label}" FontSize="12.5" Opacity="0.85" />
+
+                                    <!-- Plain text input -->
+                                    <TextBox Text="{Binding Value}"
+                                             PlaceholderText="{Binding Placeholder}"
+                                             IsVisible="{Binding IsPlainText}" />
+
+                                    <!-- File / Folder path input with Browse button -->
+                                    <Grid ColumnDefinitions="*,8,Auto" IsVisible="{Binding IsPathPicker}">
+                                        <TextBox Grid.Column="0"
+                                                 Text="{Binding Value}"
+                                                 PlaceholderText="{Binding Placeholder}" />
+                                        <Button Grid.Column="2"
+                                                Content="{Binding L[Btn_Browse]}"
+                                                Command="{Binding BrowseCommand}" />
+                                    </Grid>
+
+                                    <!-- Dropdown select input -->
+                                    <ComboBox ItemsSource="{Binding SelectOptions}"
+                                              SelectedItem="{Binding SelectedOption}"
+                                              HorizontalAlignment="Stretch"
+                                              IsVisible="{Binding IsSelect}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <TextBlock Grid.Row="1" Text="{Binding L[Templates_PreviewCode]}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6" />
+
+                <Border Grid.Row="2" CornerRadius="6" Padding="12" Background="#18000000" Margin="0,0,0,14">
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                        <SelectableTextBlock Text="{Binding ScriptPreviewText}"
+                                             FontFamily="Consolas, Cascadia Mono, monospace"
+                                             FontSize="12.5" />
+                    </ScrollViewer>
+                </Border>
+
+                <Button Grid.Row="3"
+                        Content="{Binding L[Templates_GenerateAndEdit]}"
+                        Classes="accent"
+                        HorizontalAlignment="Right"
+                        Padding="18,8"
+                        Command="{Binding GenerateAndEditCommand}" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

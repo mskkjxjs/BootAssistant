@@ -1,70 +1,105 @@
-name: Release
+name: Build, Test & Release
 
-# 打一个 v* 标签并推送即可自动发布；也可以在 Actions 页面手动触发并填写标签。
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
+  pull_request:
   workflow_dispatch:
     inputs:
       tag:
-        description: "要发布的版本标签，例如 v1.0.0"
-        required: true
+        description: "Release tag to publish (e.g. v2.0.0), optional for CI test runs"
+        required: false
         type: string
 
 permissions:
   contents: write
 
 jobs:
-  release:
+  build-and-release:
     runs-on: windows-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup .NET
+      - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: "10.0.x"
 
-      - name: Resolve tag
-        id: tag
+      - name: Resolve version
+        id: ver
         shell: pwsh
         run: |
-          $tag = if ('${{ inputs.tag }}') { '${{ inputs.tag }}' } else { '${{ github.ref_name }}' }
-          if ([string]::IsNullOrWhiteSpace($tag)) { throw '无法确定版本标签。' }
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "tag=$tag"
-          Write-Host "将发布 $tag"
+          $rawTag = if ('${{ inputs.tag }}') { '${{ inputs.tag }}' } elseif ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}' } else { '' }
+          $semver = if ($rawTag -match '^v?(?<v>\d+\.\d+\.\d+)') { $Matches['v'] } else { '2.0.0' }
+          $isRelease = [bool](-not [string]::IsNullOrWhiteSpace($rawTag))
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "tag=$rawTag"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$semver"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "is_release=$isRelease"
+          Write-Host "Version: $semver | Tag: $rawTag | IsRelease: $isRelease"
 
-      - name: Publish (win-x64, self-contained, single file)
+      - name: Run Unit & Scheduler Integration Tests
+        run: dotnet test BootAssistant.sln -c Release
+
+      - name: Publish GUI (win-x64, self-contained single-file)
         run: >
-          dotnet publish src/BootAssistant/BootAssistant.csproj
+          dotnet publish src/BootAssistant.App/BootAssistant.App.csproj
           -c Release
           -r win-x64
           --self-contained true
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
           -p:DebugType=none
-          -o publish
+          -p:Version=${{ steps.ver.outputs.version }}
+          -o publish/gui
 
-      - name: Remove symbol files
-        shell: pwsh
-        run: Get-ChildItem -Path publish -Recurse -Include *.pdb | Remove-Item -Force -ErrorAction SilentlyContinue
+      - name: Publish Runner (win-x64, Native AOT WinExe)
+        run: >
+          dotnet publish src/BootAssistant.Runner/BootAssistant.Runner.csproj
+          -c Release
+          -r win-x64
+          -p:EnableRunnerAot=true
+          -p:DebugType=none
+          -p:Version=${{ steps.ver.outputs.version }}
+          -o publish/runner
 
-      - name: Package
+      - name: Assemble Portable Bundle
+        id: pkg
         shell: pwsh
         run: |
-          $zip = "BootAssistant-${{ steps.tag.outputs.tag }}-win-x64.zip"
-          Compress-Archive -Path publish\* -DestinationPath $zip
-          Write-Host "已生成 $zip"
+          New-Item -ItemType Directory -Path bundle/data/scripts -Force | Out-Null
+          New-Item -ItemType Directory -Path bundle/data/templates -Force | Out-Null
+          New-Item -ItemType Directory -Path bundle/data/logs -Force | Out-Null
+          Set-Content -Path bundle/data/README.txt -Value "Boot Assistant 2.0 Portable Data Directory`r`nAll settings (config.json), run history (history.db), logs, and managed scripts are stored here." -Encoding UTF8
 
-      - name: Create GitHub release
+          Copy-Item -Path publish/gui/BootAssistant.exe -Destination bundle/BootAssistant.exe -Force
+          Copy-Item -Path publish/runner/BootAssistant.Runner.exe -Destination bundle/BootAssistant.Runner.exe -Force
+
+          $zipName = if ('${{ steps.ver.outputs.tag }}') {
+            "BootAssistant-${{ steps.ver.outputs.tag }}-win-x64.zip"
+          } else {
+            "BootAssistant-ci-win-x64.zip"
+          }
+          Compress-Archive -Path bundle\* -DestinationPath $zipName -Force
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "zip=$zipName"
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BootAssistant-win-x64
+          path: ${{ steps.pkg.outputs.zip }}
+
+      - name: Create GitHub Release
+        if: steps.ver.outputs.is_release == 'True'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${{ steps.tag.outputs.tag }}" `
-            "BootAssistant-${{ steps.tag.outputs.tag }}-win-x64.zip" `
-            --title "BootAssistant ${{ steps.tag.outputs.tag }}" `
+          gh release create "${{ steps.ver.outputs.tag }}" `
+            "${{ steps.pkg.outputs.zip }}" `
+            --title "BootAssistant ${{ steps.ver.outputs.tag }}" `
             --generate-notes

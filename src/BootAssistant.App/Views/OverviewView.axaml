@@ -1,0 +1,150 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:BootAssistant.App.ViewModels"
+             xmlns:sched="using:BootAssistant.Scheduling"
+             x:Class="BootAssistant.App.Views.OverviewView"
+             x:DataType="vm:OverviewViewModel">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="18" Margin="0,0,8,0">
+            <!-- Header -->
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="{Binding L[Overview_Title]}" FontSize="24" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding L[Overview_Subtitle]}" Opacity="0.7" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="{Binding L[Btn_Refresh]}" Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
+            </Grid>
+
+            <!-- Stat Cards -->
+            <UniformGrid Columns="4" Rows="1">
+                <Border Classes="card" Margin="0,0,10,0">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{Binding L[Overview_TotalTasks]}" Opacity="0.7" FontSize="13" />
+                        <TextBlock Text="{Binding TotalTasks}" FontSize="30" FontWeight="Bold" />
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="card" Margin="4,0,8,0">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{Binding L[Overview_EnabledTasks]}" Opacity="0.7" FontSize="13" />
+                        <TextBlock Text="{Binding EnabledTasks}" FontSize="30" FontWeight="Bold" Foreground="#3B82F6" />
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="card" Margin="8,0,4,0">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{Binding L[Overview_Success24h]}" Opacity="0.7" FontSize="13" />
+                        <TextBlock Text="{Binding Succeeded24h}" FontSize="30" FontWeight="Bold" Foreground="#10B981" />
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="card" Margin="10,0,0,0">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{Binding L[Overview_Failed24h]}" Opacity="0.7" FontSize="13" />
+                        <TextBlock Text="{Binding Failed24h}" FontSize="30" FontWeight="Bold" Foreground="#EF4444" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- Consistency & Drift Alerts -->
+            <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding L[Overview_AlertsTitle]}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button Grid.Column="1"
+                                Content="{Binding L[Btn_RepairNow]}"
+                                Classes="accent"
+                                IsVisible="{Binding HasAlerts}"
+                                Command="{Binding RepairAllCommand}" />
+                    </Grid>
+
+                    <TextBlock Text="{Binding L[Overview_NoAlerts]}"
+                               IsVisible="{Binding !HasAlerts}"
+                               Foreground="#10B981" />
+
+                    <ItemsControl ItemsSource="{Binding Alerts}" IsVisible="{Binding HasAlerts}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="sched:ConsistencyAlert">
+                                <Border Padding="10,8" Margin="0,4" CornerRadius="6" Background="#1AEAB308">
+                                    <Grid ColumnDefinitions="Auto,*">
+                                        <TextBlock Text="⚠" Foreground="#D97706" FontWeight="Bold" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Two-column Upcoming & Recent Failures -->
+            <Grid ColumnDefinitions="*,16,*">
+                <!-- Upcoming Scheduled Tasks -->
+                <Border Grid.Column="0" Classes="card">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="{Binding L[Overview_UpcomingTitle]}" FontSize="16" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding L[Overview_NoUpcoming]}"
+                                   IsVisible="{Binding !HasUpcoming}"
+                                   Opacity="0.65"
+                                   TextWrapping="Wrap" />
+
+                        <ItemsControl ItemsSource="{Binding UpcomingTasks}" IsVisible="{Binding HasUpcoming}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:UpcomingTaskItem">
+                                    <Border Padding="10,8" Margin="0,3" CornerRadius="6" Background="#0D808080">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="{Binding TaskName}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding TriggerSummary}" FontSize="12" Opacity="0.7" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding NextRunFormatted}" FontSize="12" HorizontalAlignment="Right" />
+                                                <TextBlock Text="{Binding RelativeHint}" FontSize="12" Foreground="#3B82F6" HorizontalAlignment="Right" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- Recent Failures -->
+                <Border Grid.Column="2" Classes="card">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="{Binding L[Overview_RecentFailuresTitle]}" FontSize="16" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding L[Overview_NoFailures]}"
+                                   IsVisible="{Binding !HasFailures}"
+                                   Opacity="0.65" />
+
+                        <ItemsControl ItemsSource="{Binding RecentFailures}" IsVisible="{Binding HasFailures}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:FailureItemViewModel">
+                                    <Border Padding="10,8" Margin="0,3" CornerRadius="6" Background="#14EF4444">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Spacing="3">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding TaskName}" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding TimeText}" FontSize="12" Opacity="0.7" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding StatusText}" FontSize="12" Foreground="#EF4444" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Summary}" FontSize="12" Opacity="0.8" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1"
+                                                    Content="→"
+                                                    Command="{Binding ViewHistoryCommand}"
+                                                    VerticalAlignment="Center"
+                                                    Margin="8,0,0,0" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

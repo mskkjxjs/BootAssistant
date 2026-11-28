@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>BootAssistant.Runner</RootNamespace>
+    <AssemblyName>BootAssistant.Runner</AssemblyName>
+    <IsAotCompatible>true</IsAotCompatible>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot Condition="'$(EnableRunnerAot)' == 'true'">true</PublishAot>
+    <TreatWarningsAsErrors Condition="'$(EnableRunnerAot)' != 'true'">true</TreatWarningsAsErrors>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BootAssistant.Core\BootAssistant.Core.csproj" />
+    <ProjectReference Include="..\BootAssistant.Scheduling\BootAssistant.Scheduling.csproj" />
+  </ItemGroup>
+</Project>

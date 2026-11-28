@@ -1,7 +1,7 @@
-# Boot Assistant（开机助手）
+# Boot Assistant 2.0（启动与计划助手）
 
-> 用图形界面管理「登录时 / 定时」要运行的 PowerShell 脚本，全程不弹命令行黑框。
-> 界面支持 **简体中文 / English** 切换，默认中文。
+> 现代化、纯绿色便携的 Windows 自动化脚本与程序启动管理器 —— 零命令行黑框、四级窗口模式控制、全链路可观测日志、丰富的事件与 Cron 触发器。  
+> 界面完整支持 **简体中文 / English** 无重启即时切换，默认简体中文。
 
 **简体中文** | [English](README.en.md)
 
@@ -9,256 +9,110 @@
 
 ## 简介
 
-**Boot Assistant** 是一个基于 **Avalonia 12 / .NET 8** 的 Windows 桌面小工具。
+**Boot Assistant 2.0** 是对初代项目的彻底架构重写，基于 **.NET 10 + Avalonia 12 + FluentAvalonia 3** 打造。
 
-它管理的不是脚本本身，而是 `Task` 目录下两个 bat 文件里 **「要运行哪些 ps1」的关联关系**：
+2.0 版本彻底告别了旧版的 `mshta` / `VBScript` 注入、自动拼接 `.bat`、`ping` 伪延迟与 `HKCU\Run` 注册表写入，全面升级为 **「以配置为唯一真实来源 + 每任务独立 Windows 计划任务 + Native AOT 无窗口代理启动器」** 的现代化桌面架构。
 
-| 文件 | 触发时机 |
-| --- | --- |
-| `Login.bat` | 登录 Windows 时运行 |
-| `Cron.bat` | 按设定的时间间隔重复运行 |
+```mermaid
+flowchart LR
+    GUI["BootAssistant.exe (Avalonia 12 GUI)"] -->|"原子读写"| CFG["data/config.json"]
+    GUI -->|"COM API 注册/差异同步"| TS["Windows 计划任务 \\BootAssistant\\*"]
+    TS -->|"触发: Runner.exe run --id <id>"| RUN["BootAssistant.Runner.exe (WinExe, Native AOT)"]
+    RUN -->|"读取任务配置"| CFG
+    RUN -->|"无黑框启动 + 动态窗口模式 + Job Object"| P[".ps1 / .bat / .py / .js / .vbs / .exe"]
+    RUN -->|"实时写入"| LOG["data/history.db (SQLite WAL) + data/logs/*.log"]
+    GUI -->|"统计趋势/高亮查看"| LOG
+```
 
-你只需要把写好的 `.ps1` 放进 `Task` 目录，在界面里勾选、需要时填一个延迟秒数，然后点「保存并生成 bat」——
-剩下的事情交给程序。程序也能反过来读取 bat，还原出当前的关联关系。
+## 核心亮点
 
-## 功能特性
+- **零黑框执行与四级窗口模式控制**
+  - 由独立的 `WinExe` 子系统启动器 `BootAssistant.Runner.exe` 代理运行，控制台脚本全程零黑框闪烁。
+  - 原生支持 **隐藏无窗口 / 最小化启动 / 正常显示窗口 / 最大化启动** 四种窗口模式；无论是直接添加 `.exe` 还是通过模板添加的程序，均可在 **「任务管理」右键菜单或任务编辑器** 中随时一键修改窗口模式。
+- **每任务独立的多触发器组合**
+  - **系统事件触发**：用户登录时、系统开机启动时（按需 UAC）、工作站解锁时（按需 UAC）、计算机空闲时、网络连接成功时（订阅 `NetworkProfile` Event ID 10000，支持按 Wi-Fi / 网络名过滤）。
+  - **时间与日历触发**：一次性、每隔 N 分钟/小时重复、每日、每周（多选星期）、每月（指定日期或月末最后一天），均支持延迟与随机延迟。
+  - **完整 Cron 表达式**：基于 `Cronos` 动态滚动续期，支持标准 5 段与带秒 6 段 Cron，编辑器实时展示自然语言说明与 **接下来 5 次运行时间预览**。
+- **多脚本语言支持与智能排雷**
+  - 开箱支持 `.ps1`（可选 Windows PowerShell 5.1 或 PowerShell 7+）、`.bat` / `.cmd`、`.py` / `.pyw`、`.js`（Node.js / WSH）、`.vbs`、`.exe` 及自定义解释器模板。
+  - 自动探测本机已安装解释器路径；自动提取脚本头部注释作为说明；智能检测 **「PowerShell 5.1 + 无 BOM UTF-8 中文脚本」** 乱码隐患并给出内联告警。
+- **安全可靠的生命周期管理**
+  - 采用 Windows **Job Object** 管控执行超时：任务**超时或被强杀**时自动终止整棵子孙进程树；任务**正常退出**时自动放行脚本故意拉起的后台桌面程序（如登录助手、自动化工具），绝不误杀。
+  - 支持忽略新实例（防重入）、排队依次运行、并行同时运行、终止旧实例并启动新实例四种多实例并发策略。
+- **全链路运行历史与高亮日志查看器**
+  - 采用 SQLite `WAL` 模式记录每次触发来源、起止时间、耗时与退出码；实时捕获 `stdout` / `stderr`（自动区分 UTF-8 与系统 OEM 代码页）。
+  - 运行历史页提供等宽日志查看器、**`stderr` 红色高亮**、仅看错误开关、关键词过滤、一键复制/导出及单任务成功率与耗时微趋势图。
+- **内置实用模板库与自定义模板**
+  - 内置 6 款高频模板：**隐藏指定进程的窗口**（如静默隐藏 QQ 登录框）、**延迟 / 最小化启动程序**（带文件浏览选程序按钮）、**等待网络连通后执行**、**定期清理临时文件与回收站**、**自动映射网络驱动器**、**定时增量备份目录**（`robocopy`）。
+  - 支持在任务列表中将任意现有任务 **「另存为模板」** 到 `data\templates\` 复用。
+- **100% 纯便携绿色设计**
+  - 所有配置、历史数据库、日志与托管脚本统一存放在程序同级 `data\` 目录，不写注册表启动项、不污染 `%AppData%`。
+  - 支持将外部脚本一键复制到 `data\scripts\` 并存为相对路径；支持直接拖拽文件进入窗口新建任务。
+  - **目录移动自动感知**：移动程序文件夹后打开界面会自动识别计划任务路径漂移，提供 **「一键同步修复」**；删除程序文件夹前可在设置页 **「一键移除所有 Windows 计划任务」**。
+- **Fluent 现代化双语界面**
+  - 基于 Avalonia 12 + FluentAvalonia 3，支持浅色 / 深色 / 跟随系统主题（Windows 11 自动启用 Mica 云母材质，Windows 10 自动降级纯色），支持列表视图与可折叠分组卡片视图、多选批量操作与彩色标签管理。
 
-- **中英文界面**：右上角「语言」下拉框可随时切换，切换后立即生效并记忆到设置文件，默认中文。
-- 自动扫描 `Task` 目录下的所有 `*.ps1`，并读取脚本头部注释作为列表中的「说明」。
-- 勾选即可把脚本加入 `Login.bat` / `Cron.bat`，一键「保存并生成 bat」写入文件。
-- **从 bat 读取**：反向解析 bat 现有的关联关系，即使手工编辑过也能识别。
-- **运行时无黑框**：生成的 bat 会先用 `mshta` 以隐藏窗口重新启动自身，再执行脚本；
-  被程序或计划任务调用时完全不可见，手动双击也最多闪一下。
-- **按脚本设置延迟**：「延迟(秒)」列可以给单个脚本设置延迟（0 ~ 86400 秒，0 表示立即）。
-  延迟的是**这一个脚本**，不会延迟 bat 本身，也不会拖慢同一 bat 里排在它后面的脚本。
-- 可一键「运行」某个脚本或整个 bat，同样是静默执行。
-- 可选的自动化开关（**都不需要管理员权限**）：
-  - **开机自启**：把 `Login.bat` 写入 `HKCU\...\Run`，采用静默命令，登录时不弹黑框。
-  - **定时任务**：用 `schtasks` 注册 `Cron.bat`，每隔 N 分钟运行一次，同样静默。
+## 快速上手（便携版）
 
-## 快速开始
+1. 前往 [Releases](https://github.com/mskkjxjs/BootAssistant/releases) 下载最新 `BootAssistant-v2.0.0-win-x64.zip`。
+2. 解压到任意普通用户可写目录（如 `D:\Tools\BootAssistant`，无需安装 .NET 运行时）：
+
+```text
+BootAssistant/
+├─ BootAssistant.exe          # 现代化图形管理界面（单文件自包含）
+├─ BootAssistant.Runner.exe   # 无窗口任务代理启动器（Native AOT）
+└─ data/
+   ├─ config.json             # 唯一真实来源：全局设置、分组、标签与任务定义
+   ├─ history.db              # SQLite 运行历史记录库（WAL 模式）
+   ├─ app.log                 # 程序自身诊断日志
+   ├─ logs/<taskId>/*.log     # 每次运行的完整 stdout/stderr 日志
+   ├─ scripts/                # 托管脚本与模板生成的脚本目录（相对路径）
+   └─ templates/              # 用户自定义模板目录
+```
+
+3. 双击运行 `BootAssistant.exe`，点击右上角 **「新建任务」**（或直接把脚本/程序拖入窗口，或从左侧 **「模板库」** 一键生成），点击 **「保存并同步」** 即可自动注册到 Windows 计划任务 `\BootAssistant\` 目录。
+
+## 从源码构建
 
 ### 环境要求
 
-- Windows 10 / 11
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)（仅构建时需要）
+- Windows 10 (1809+) 或 Windows 11
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- （可选）Visual Studio C++ 生成工具：仅在本地发布 `BootAssistant.Runner` 开启 `-p:EnableRunnerAot=true` Native AOT 时需要
 
-### 构建与运行
+### 常用命令
 
 ```powershell
 git clone https://github.com/mskkjxjs/BootAssistant.git
 cd BootAssistant
 
-# 调试运行
-dotnet run --project src/BootAssistant
+# 运行全部单元测试与计划任务集成测试
+dotnet test BootAssistant.sln
+
+# 开发调试运行图形界面
+dotnet run --project src/BootAssistant.App
+
+# 发布自包含单文件便携包
+dotnet publish src/BootAssistant.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+dotnet publish src/BootAssistant.Runner -c Release -r win-x64 -p:EnableRunnerAot=true -o publish
 ```
 
-### 发布
+## 常见问题（FAQ）
 
-```powershell
-# 框架依赖（目标机需要安装 .NET 8 运行时）
-dotnet publish src/BootAssistant -c Release -o publish
+**Q：程序日常使用需要管理员权限吗？**  
+不需要。当前用户的登录、定时、日/周/月、Cron、空闲、网络连接触发器均以当前用户的交互式会话（`InteractiveToken`）免密码注册与运行。仅当你主动添加了「系统开机启动」「工作站解锁」触发器或勾选「以管理员最高权限运行」时，保存该任务会按需弹出一次 UAC 授权，主界面保持普通权限，不影响资源管理器拖拽文件。
 
-# 自包含单文件（目标机无需安装 .NET）
-dotnet publish src/BootAssistant -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
-```
+**Q：通过「延迟 / 最小化启动程序」模板添加的程序，怎么改成正常弹出窗口或隐藏？**  
+在 **「任务管理」** 页面直接右键点击该任务 → 选择 **「修改窗口模式」**（或在点击「编辑」后于常规设置页修改「窗口显示模式」下拉框），切换为「正常显示窗口」「最小化启动」「隐藏无窗口」或「最大化启动」即可立即生效，无需手工修改脚本。
 
-发布完成后，`publish/Task/` 已经和 `BootAssistant.exe` 放在一起，直接把你自己的 `.ps1` 丢进去即可。
+**Q：移动了整个便携版文件夹怎么办？**  
+在移动后的新位置打开 `BootAssistant.exe`，顶部黄色横幅会自动提示检测到路径变化，点击 **「一键同步修复」** 即可自动更新全部 Windows 计划任务路径。
 
-### 发布 Release（自动构建）
+**Q：删除便携版文件夹前如何彻底清理？**  
+进入 **「设置 → 便携维护与卸载清理 → 移除所有 Windows 计划任务」** 确认清理后，直接删除整个文件夹即可，系统零残留。
 
-仓库自带了 `.github/workflows/release.yml`：**打一个 `v*` 标签并推送**，GitHub Actions 会自动
-构建自包含单文件版本（win-x64），把 `BootAssistant.exe` 和 `Task/` 一起打成 zip 发布到 Releases。
-
-```powershell
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-也可以到仓库的 **Actions → Release → Run workflow** 手动触发并填写标签。
-
-发布出的 zip 解压后就是可直接运行的一整套：
-
-```
-BootAssistant.exe
-Task/
-├─ Login.bat
-├─ Cron.bat
-├─ HideQQLogin.ps1
-└─ README.md
-```
-
-## 目录结构
-
-```
-BootAssistant/
-├─ BootAssistant.sln
-├─ LICENSE                 MIT
-├─ README.md               本文件（中文）
-├─ README.en.md            English readme
-├─ .github/workflows/      打标签即可自动发布 Release
-├─ src/BootAssistant/      Avalonia 应用源码
-│  ├─ Models/              数据模型（脚本项、设置）
-│  ├─ Services/            扫描、bat 生成/解析、静默启动、本地化、注册表 / 计划任务
-│  ├─ ViewModels/          主窗口视图模型
-│  └─ MainWindow.axaml     界面
-└─ Task/                   默认脚本目录，构建时会复制到 exe 同级
-   └─ HideQQLogin.ps1      自带的示例脚本
-```
-
-## Task 目录在哪里
-
-**`Task` 目录固定与 `BootAssistant.exe` 位于同一级**，里面存放两个 bat 和你自己写的 `.ps1`：
-
-```
-<exe 所在目录>/
-├─ BootAssistant.exe
-└─ Task/
-   ├─ Login.bat        ← 程序自动生成
-   ├─ Cron.bat         ← 程序自动生成
-   ├─ HideQQLogin.ps1  ← 随程序自带
-   └─ 你的脚本A.ps1     ← 你自己编写
-```
-
-- 程序启动时会自动创建 `Task` 目录，以及缺失的 `Login.bat` / `Cron.bat`。
-- 两个 bat 都用 `%~dp0` 定位脚本，所以整个目录（exe + Task）可以随意移动。
-- 仓库根目录下的 `Task/` 会在构建时被复制到 exe 同级的 `Task`，因此发布包里默认带有
-  `HideQQLogin.ps1`，开箱即用。
-
-### 自带脚本：HideQQLogin.ps1
-
-把 QQ 的登录窗口隐藏起来，适合需要「开机后台静默登录，但不想看到登录框」的场景。
-选中它并勾选到「登录启动」后，登录 Windows 时就会静默执行。
-
-## 生成的 bat 长什么样
-
-```bat
-@echo off
-rem ============================================================
-rem  Boot Assistant - Logon (Login).bat
-rem  This file is generated by Boot Assistant. Do not edit it manually.
-rem  @assistant:generated
-rem  Generated: 2026-09-11 14:00:00
-rem  Scripts: 2
-rem ============================================================
-
-rem Re-launch itself in a hidden window via mshta so no console window appears.
-if "%~1"=="__assistant_hidden__" goto __assistant_run
-if "%~1"=="__assistant_delay" goto %~2
-mshta vbscript:createobject("wscript.shell").run("cmd /c ""%~f0"" __assistant_hidden__",0)(window.close)
-exit /b
-
-:__assistant_run
-setlocal
-cd /d "%~dp0"
-
-rem @assistant:script=示例脚本.ps1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0示例脚本.ps1"
-
-rem @assistant:script=延迟脚本.ps1
-rem @assistant:delay=30
-mshta vbscript:createobject("wscript.shell").run("cmd /c ""%~f0"" __assistant_delay __delay_1",0)(window.close)
-
-endlocal
-exit /b
-
-:__delay_1
-ping -n 31 127.0.0.1 >nul
-powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0延迟脚本.ps1"
-exit /b
-```
-
-几个关键点：
-
-- `rem @assistant:script=<文件名>` 是程序用来识别「这个 bat 关联了哪些脚本」的标记。
-- `rem @assistant:delay=<秒数>` 记录该脚本的延迟，程序读 bat 时据此还原界面上的数值。
-- 若某个脚本需要 PowerShell 7，可在工具栏把「运行环境」切换为 `pwsh.exe` 后重新保存。
-- bat 按系统 ANSI 代码页写入（中文 Windows 为 GBK），这样 cmd 才能正确解析中文路径与文件名。
-
-## 延迟启动是怎么实现的
-
-延迟**不是** `timeout` 或 `ping` 卡住整个 bat——那样会让排在后面的脚本一起等着。
-
-实际做法是：遇到带延迟的脚本时，bat 用 `mshta` 在后台另起一个**隐藏进程**重新调用自己，
-并用 `__assistant_delay __delay_N` 两个参数告诉它「跳转到第 N 个延迟块」：
-
-```bat
-mshta vbscript:createobject("wscript.shell").run("cmd /c ""%~f0"" __assistant_delay __delay_1",0)(window.close)
-```
-
-新进程在 `:__delay_N` 里用 `ping -n <秒数+1> 127.0.0.1 >nul` 等待（比 `timeout` 更适合无窗口环境），
-等够时间再执行这个脚本。因此：
-
-- 主 bat 立刻继续往下跑，其它脚本不受影响；
-- 每个延迟脚本各占一个独立进程，互不干扰；
-- 整个等待过程没有窗口。
-
-## 开机自启是怎么实现的
-
-**不是**把 bat 放进「启动」文件夹，而是写入注册表的用户级启动项：
-
-- 位置：`HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`
-- 值名：`BootAssistant-Login`
-- 值内容是一条 `mshta` 命令：
-
-  ```
-  mshta vbscript:createobject("wscript.shell").run("cmd /c ""<exe目录>\Task\Login.bat"" __assistant_hidden__",0)(window.close)
-  ```
-
-登录时 Windows 会执行这条 `mshta` 命令，VBScript 的 `run(..., 0)` 以**隐藏窗口**方式启动
-`cmd /c Login.bat`，所以不会出现命令行黑框。相比往「启动」文件夹放快捷方式，这种方式：
-
-- 只对当前用户生效，**不需要管理员权限**；
-- 可以带上 `__assistant_hidden__` 参数，让 bat 直接进入静默执行分支；
-- 取消自启时只需删除该注册表值，不会在磁盘上留下快捷方式。
-
-定时任务（`Cron.bat`）则用同样的 `mshta` 命令注册到 Windows 计划任务 `BootAssistant-Cron`，
-按设定的分钟间隔触发，因此也不会周期性弹出黑框。
-
-> 小提示：`Run` 键的值长度有限（约 260 字符），如果 exe 所在路径特别长，建议把程序移到更短的路径下。
-
-## 设置文件
-
-界面语言、运行环境、自动化开关、定时间隔等设置保存在：
-
-```
-%AppData%\BootAssistant\settings.json
-```
-
-删除这个文件即可恢复默认设置（默认界面语言为中文）。
-
-## 脚本编码注意事项
-
-生成的 bat 会调用 `powershell.exe`（Windows PowerShell 5.1）或 `pwsh.exe`（PowerShell 7，工具栏可切换）。
-
-- **Windows PowerShell 5.1 按系统 ANSI 解析无 BOM 的 ps1**。如果你的脚本里含有中文、
-  并且是以「UTF-8 不带 BOM」保存的（VS Code 的常见默认值），5.1 可能会解析出错乱。
-  这种情况请把「运行环境」切换为 `pwsh.exe`，或者把脚本另存为「UTF-8 with BOM」/「ANSI 编码」。
-- 程序读取脚本头部注释时会自动区分 UTF-8（含无 BOM）与 ANSI，因此列表里的中文说明始终正常显示。
-- 自带的 `HideQQLogin.ps1` 以「UTF-8 with BOM」保存，可直接被 5.1 正确解析。
-
-## 常见问题
-
-**Q：勾选后没有生效？**
-需要点「保存并生成 bat」才会真正写入文件。列表有改动时窗口会提示未保存。
-
-**Q：我手工改过 bat，会被覆盖吗？**
-会。程序在覆盖前若发现该 bat 不是自己生成的，会先备份一份 `*.bak.时间戳`。
-
-**Q：脚本里能用中文路径吗？**
-可以。bat 按系统 ANSI 写入，且全部使用 `%~dp0` 相对定位。
-
-**Q：为什么延迟用 `ping` 而不是 `timeout`？**
-`timeout` 在没有控制台窗口时会直接报错退出，`ping` 在隐藏进程里也能正常等待。
-
-**Q：切换语言需要重启程序吗？**
-不需要，切换后界面立即刷新，并自动保存到设置文件。
-
-## 已知限制
-
-- 仅支持 Windows，目标框架为 `net8.0-windows`。
-- 延迟等待期间没有界面提示，属于「发出后不管」的静默执行。
-- `Cron.bat` 的最小间隔为 1 分钟（受 Windows 计划任务限制）。
+**Q：杀毒软件或 SmartScreen 弹出未知发布者提示？**  
+开源便携版未附加商业代码签名证书，且启动器需调用计划任务 COM 接口与子进程管理 API。核对官方 GitHub Releases 下载来源或自行编译后放行即可。
 
 ## 许可证
 

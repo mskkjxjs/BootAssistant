@@ -1,0 +1,362 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:BootAssistant.App.ViewModels"
+             x:Class="BootAssistant.App.Views.TaskEditorView"
+             x:DataType="vm:TaskEditorViewModel"
+             IsVisible="{Binding IsOpen}">
+
+    <Grid Background="#66000000">
+        <!-- Right Drawer Panel -->
+        <Border HorizontalAlignment="Right"
+                Width="740"
+                Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1,0,0,0"
+                Padding="22,18">
+
+            <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+                <!-- Drawer Header -->
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,12">
+                    <TextBlock Text="{Binding EditorHeader}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding L[Editor_UnsavedBadge]}"
+                               Foreground="#D97706"
+                               IsVisible="{Binding IsDirty}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,14,0" />
+                    <Button Grid.Column="2" Content="✕" Command="{Binding RequestCloseCommand}" />
+                </Grid>
+
+                <!-- Unsaved Changes Confirmation -->
+                <ui:FAInfoBar Grid.Row="1"
+                              IsOpen="{Binding ShowDiscardConfirm}"
+                              Severity="Warning"
+                              IsClosable="False"
+                              Message="{Binding L[Editor_UnsavedPrompt]}"
+                              Margin="0,0,0,10">
+                    <ui:FAInfoBar.ActionButton>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button Content="{Binding L[Editor_ConfirmDiscard]}" Foreground="#EF4444" Command="{Binding ConfirmDiscardCommand}" />
+                            <Button Content="{Binding L[Btn_Cancel]}" Command="{Binding CancelDiscardCommand}" />
+                        </StackPanel>
+                    </ui:FAInfoBar.ActionButton>
+                </ui:FAInfoBar>
+
+                <!-- 4-Tab Editor Body -->
+                <TabControl Grid.Row="2" SelectedIndex="{Binding SelectedTabIndex}">
+                    <!-- Tab 1: General -->
+                    <TabItem Header="{Binding L[Editor_TabGeneral]}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,12,8,12">
+                            <StackPanel Spacing="12">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding L[Editor_TaskName]}" FontWeight="SemiBold" />
+                                    <TextBox Text="{Binding Name}" PlaceholderText="{Binding L[Editor_NamePlaceholder]}" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding L[Editor_Description]}" FontWeight="SemiBold" />
+                                    <TextBox Text="{Binding Description}" AcceptsReturn="False" PlaceholderText="{Binding L[Editor_DescPlaceholder]}" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="{Binding L[Editor_ScriptPath]}" FontWeight="SemiBold" />
+                                    <Grid ColumnDefinitions="*,8,Auto">
+                                        <TextBox Grid.Column="0" Text="{Binding ScriptPath}" PlaceholderText="{Binding L[Editor_ScriptPlaceholder]}" />
+                                        <Button Grid.Column="2" Content="{Binding L[Editor_Browse]}" Command="{Binding BrowseScriptFileCommand}" />
+                                    </Grid>
+                                    <CheckBox Content="{Binding L[Editor_ImportToManaged]}" IsChecked="{Binding CopyIntoManagedScripts}" />
+                                </StackPanel>
+
+                                <!-- Window Style selector right on General tab for easy access -->
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding L[WinStyle_Label]}" FontWeight="SemiBold" />
+                                    <ComboBox ItemsSource="{Binding WindowStyleChoices}"
+                                              SelectedItem="{Binding SelectedWindowStyle}"
+                                              HorizontalAlignment="Stretch" />
+                                </StackPanel>
+
+                                <Grid ColumnDefinitions="*,12,*">
+                                    <StackPanel Grid.Column="0" Spacing="4">
+                                        <TextBlock Text="{Binding L[Editor_ScriptType]}" FontWeight="SemiBold" />
+                                        <ComboBox ItemsSource="{Binding ScriptTypeChoices}"
+                                                  SelectedItem="{Binding SelectedScriptType}"
+                                                  HorizontalAlignment="Stretch" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2" Spacing="4">
+                                        <TextBlock Text="{Binding L[Editor_PsEdition]}" FontWeight="SemiBold" />
+                                        <ComboBox ItemsSource="{Binding PsEditionChoices}"
+                                                  SelectedItem="{Binding SelectedPsEdition}"
+                                                  HorizontalAlignment="Stretch" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding L[Editor_Arguments]}" FontWeight="SemiBold" />
+                                    <TextBox Text="{Binding Arguments}" PlaceholderText="{Binding L[Editor_ArgsPlaceholder]}" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding L[Editor_WorkingDir]}" FontWeight="SemiBold" />
+                                    <TextBox Text="{Binding WorkingDirectory}" PlaceholderText="{Binding L[Editor_WorkDirPlaceholder]}" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding L[Editor_InterpreterOverride]}" FontWeight="SemiBold" />
+                                    <TextBox Text="{Binding InterpreterOverride}" PlaceholderText="{Binding L[Editor_InterpreterPlaceholder]}" />
+                                </StackPanel>
+
+                                <!-- Environment Variables -->
+                                <StackPanel Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{Binding L[Editor_EnvVars]}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Content="{Binding L[Editor_AddEnvVar]}" Command="{Binding AddEnvVarCommand}" />
+                                    </Grid>
+
+                                    <ItemsControl ItemsSource="{Binding EnvironmentEntries}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:EnvVarEntryViewModel">
+                                                <Grid ColumnDefinitions="180,8,*,8,Auto" Margin="0,3">
+                                                    <TextBox Grid.Column="0" Text="{Binding Key}" PlaceholderText="{Binding L[Editor_EnvKeyPlaceholder]}" />
+                                                    <TextBox Grid.Column="2" Text="{Binding Value}" PlaceholderText="{Binding L[Editor_EnvValuePlaceholder]}" />
+                                                    <Button Grid.Column="4" Content="✕" Command="{Binding RemoveCommand}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- Tab 2: Triggers -->
+                    <TabItem Header="{Binding L[Editor_TabTriggers]}">
+                        <Grid RowDefinitions="Auto,*" Margin="0,12,0,0">
+                            <Grid Grid.Row="0" ColumnDefinitions="*,8,Auto" Margin="0,0,0,12">
+                                <ComboBox Grid.Column="0"
+                                          ItemsSource="{Binding TriggerKindChoices}"
+                                          SelectedItem="{Binding SelectedTriggerKindToAdd}"
+                                          HorizontalAlignment="Stretch" />
+                                <Button Grid.Column="2"
+                                        Content="{Binding L[Editor_AddTrigger]}"
+                                        Classes="accent"
+                                        Command="{Binding AddTriggerCommand}" />
+                            </Grid>
+
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,8,10">
+                                <ItemsControl ItemsSource="{Binding Triggers}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:TriggerItemEditorViewModel">
+                                            <Border Classes="card" Margin="0,0,0,10" Padding="14,12">
+                                                <StackPanel Spacing="10">
+                                                    <!-- Card Header -->
+                                                    <Grid ColumnDefinitions="*,Auto,Auto">
+                                                        <StackPanel Spacing="2">
+                                                            <TextBlock Text="{Binding SummaryText}" FontWeight="SemiBold" />
+                                                            <TextBlock Text="{Binding NextRunPreviewText}" FontSize="12" Foreground="#3B82F6" />
+                                                        </StackPanel>
+                                                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsEnabled}" OnContent="" OffContent="" Margin="8,0" />
+                                                        <Button Grid.Column="2" Content="✕" Command="{Binding RemoveCommand}" />
+                                                    </Grid>
+
+                                                    <!-- Once -->
+                                                    <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsOnce}">
+                                                        <DatePicker SelectedDate="{Binding OnceDate}" />
+                                                        <TimePicker SelectedTime="{Binding OnceTime}" ClockIdentifier="24HourClock" />
+                                                    </StackPanel>
+
+                                                    <!-- Interval -->
+                                                    <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsInterval}">
+                                                        <TextBlock Text="{Binding L[Trig_EveryMinutes]}" VerticalAlignment="Center" />
+                                                        <NumericUpDown Value="{Binding IntervalMinutes}" Minimum="1" Maximum="44640" Width="150" FormatString="0" />
+                                                    </StackPanel>
+
+                                                    <!-- Daily / Weekly / Monthly TimeOfDay -->
+                                                    <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding HasTimeOfDay}">
+                                                        <TextBlock Text="{Binding L[Trig_Time]}" VerticalAlignment="Center" />
+                                                        <TimePicker SelectedTime="{Binding TimeOfDay}" ClockIdentifier="24HourClock" />
+                                                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsDaily}">
+                                                            <TextBlock Text="{Binding L[Trig_EveryNDays]}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                            <NumericUpDown Value="{Binding DaysInterval}" Minimum="1" Maximum="365" Width="110" FormatString="0" />
+                                                        </StackPanel>
+                                                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsWeekly}">
+                                                            <TextBlock Text="{Binding L[Trig_EveryNWeeks]}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                            <NumericUpDown Value="{Binding WeeksInterval}" Minimum="1" Maximum="52" Width="110" FormatString="0" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+
+                                                    <!-- Weekly Days -->
+                                                    <WrapPanel Orientation="Horizontal" IsVisible="{Binding IsWeekly}">
+                                                        <CheckBox Content="{Binding L[Day_Mon]}" IsChecked="{Binding Mon}" Margin="0,0,10,0" />
+                                                        <CheckBox Content="{Binding L[Day_Tue]}" IsChecked="{Binding Tue}" Margin="0,0,10,0" />
+                                                        <CheckBox Content="{Binding L[Day_Wed]}" IsChecked="{Binding Wed}" Margin="0,0,10,0" />
+                                                        <CheckBox Content="{Binding L[Day_Thu]}" IsChecked="{Binding Thu}" Margin="0,0,10,0" />
+                                                        <CheckBox Content="{Binding L[Day_Fri]}" IsChecked="{Binding Fri}" Margin="0,0,10,0" />
+                                                        <CheckBox Content="{Binding L[Day_Sat]}" IsChecked="{Binding Sat}" Margin="0,0,10,0" />
+                                                        <CheckBox Content="{Binding L[Day_Sun]}" IsChecked="{Binding Sun}" />
+                                                    </WrapPanel>
+
+                                                    <!-- Monthly Days -->
+                                                    <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsMonthly}">
+                                                        <TextBlock Text="{Binding L[Trig_MonthDays]}" VerticalAlignment="Center" />
+                                                        <TextBox Text="{Binding MonthlyDaysText}" Width="160" PlaceholderText="{Binding L[Trig_MonthDaysPlaceholder]}" />
+                                                        <CheckBox Content="{Binding L[Trig_LastDayOfMonth]}" IsChecked="{Binding RunOnLastDay}" />
+                                                    </StackPanel>
+
+                                                    <!-- Cron -->
+                                                    <StackPanel Spacing="6" IsVisible="{Binding IsCron}">
+                                                        <Grid ColumnDefinitions="*,10,Auto">
+                                                            <TextBox Grid.Column="0" Text="{Binding CronExpression}" FontFamily="Consolas, monospace" PlaceholderText="*/15 * * * *" />
+                                                            <CheckBox Grid.Column="2" Content="{Binding L[Trig_CronWithSeconds]}" IsChecked="{Binding CronIncludeSeconds}" />
+                                                        </Grid>
+                                                        <WrapPanel Orientation="Horizontal">
+                                                            <Button Content="{Binding L[CronPreset_15m]}" Command="{Binding ApplyCronPresetCommand}" CommandParameter="*/15 * * * *" Margin="0,0,6,4" Padding="8,2" />
+                                                            <Button Content="{Binding L[CronPreset_Daily9]}" Command="{Binding ApplyCronPresetCommand}" CommandParameter="0 9 * * *" Margin="0,0,6,4" Padding="8,2" />
+                                                            <Button Content="{Binding L[CronPreset_Weekdays9]}" Command="{Binding ApplyCronPresetCommand}" CommandParameter="0 9 * * 1-5" Margin="0,0,6,4" Padding="8,2" />
+                                                            <Button Content="{Binding L[CronPreset_Monthly1]}" Command="{Binding ApplyCronPresetCommand}" CommandParameter="0 0 1 * *" Margin="0,0,6,4" Padding="8,2" />
+                                                        </WrapPanel>
+                                                        <Border Padding="8,6" CornerRadius="4" Background="#12808080">
+                                                            <SelectableTextBlock Text="{Binding CronNext5Text}" FontFamily="Consolas, monospace" FontSize="12" Opacity="0.85" />
+                                                        </Border>
+                                                    </StackPanel>
+
+                                                    <!-- Logon / Unlock Scope -->
+                                                    <CheckBox Content="{Binding L[Trig_CurrentUserOnly]}"
+                                                              IsChecked="{Binding CurrentUserOnly}"
+                                                              IsVisible="{Binding HasUserScopeOption}" />
+
+                                                    <!-- Idle -->
+                                                    <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsIdle}">
+                                                        <TextBlock Text="{Binding L[Trig_IdleMinutes]}" VerticalAlignment="Center" />
+                                                        <NumericUpDown Value="{Binding IdleMinutes}" Minimum="1" Maximum="1440" Width="130" FormatString="0" />
+                                                    </StackPanel>
+
+                                                    <!-- Network -->
+                                                    <StackPanel Spacing="4" IsVisible="{Binding IsNetwork}">
+                                                        <TextBlock Text="{Binding L[Trig_NetworkFilterLabel]}" FontSize="12" Opacity="0.8" />
+                                                        <TextBox Text="{Binding NetworkNameFilter}" PlaceholderText="{Binding L[Trig_NetworkFilterPlaceholder]}" />
+                                                    </StackPanel>
+
+                                                    <!-- Common Delay / Random Delay -->
+                                                    <Grid ColumnDefinitions="Auto,120,16,Auto,120,*">
+                                                        <TextBlock Grid.Column="0" Text="{Binding L[Trig_DelaySeconds]}" VerticalAlignment="Center" FontSize="12" Opacity="0.75" Margin="0,0,6,0" />
+                                                        <NumericUpDown Grid.Column="1" Value="{Binding DelaySeconds}" Minimum="0" Maximum="86400" FormatString="0" />
+                                                        <TextBlock Grid.Column="3" Text="{Binding L[Trig_RandomDelaySeconds]}" VerticalAlignment="Center" FontSize="12" Opacity="0.75" Margin="0,0,6,0" />
+                                                        <NumericUpDown Grid.Column="4" Value="{Binding RandomDelaySeconds}" Minimum="0" Maximum="86400" FormatString="0" />
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </TabItem>
+
+                    <!-- Tab 3: Execution Options -->
+                    <TabItem Header="{Binding L[Editor_TabOptions]}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,12,8,12">
+                            <StackPanel Spacing="14">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding L[WinStyle_Label]}" FontWeight="SemiBold" />
+                                    <ComboBox ItemsSource="{Binding WindowStyleChoices}"
+                                              SelectedItem="{Binding SelectedWindowStyle}"
+                                              HorizontalAlignment="Stretch" />
+                                </StackPanel>
+
+                                <CheckBox Content="{Binding L[Editor_CaptureOutput]}" IsChecked="{Binding CaptureOutput}" />
+
+                                <Grid ColumnDefinitions="*,180">
+                                    <TextBlock Text="{Binding L[Editor_TimeoutSeconds]}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    <NumericUpDown Grid.Column="1" Value="{Binding TimeoutSeconds}" Minimum="0" Maximum="604800" FormatString="0" />
+                                </Grid>
+
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding L[Editor_MultiInstance]}" FontWeight="SemiBold" />
+                                    <ComboBox ItemsSource="{Binding MultiInstanceChoices}"
+                                              SelectedItem="{Binding SelectedMultiInstance}"
+                                              HorizontalAlignment="Stretch" />
+                                </StackPanel>
+
+                                <CheckBox Content="{Binding L[Editor_StartWhenAvailable]}" IsChecked="{Binding StartWhenAvailable}" />
+                                <CheckBox Content="{Binding L[Editor_OnlyAcPower]}" IsChecked="{Binding OnlyOnAcPower}" />
+                                <CheckBox Content="{Binding L[Editor_StopOnBattery]}" IsChecked="{Binding StopOnBattery}" />
+                                <CheckBox Content="{Binding L[Editor_HighestPrivileges]}" IsChecked="{Binding RunWithHighestPrivileges}" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- Tab 4: Group & Tags -->
+                    <TabItem Header="{Binding L[Editor_TabOrganize]}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,12,8,12">
+                            <StackPanel Spacing="16">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="{Binding L[Organize_GroupsTitle]}" FontWeight="SemiBold" />
+                                    <ComboBox ItemsSource="{Binding GroupChoices}"
+                                              SelectedItem="{Binding SelectedGroup}"
+                                              HorizontalAlignment="Stretch" />
+                                    <Grid ColumnDefinitions="*,8,Auto">
+                                        <TextBox Grid.Column="0" Text="{Binding QuickNewGroupName}" PlaceholderText="{Binding L[Organize_NewGroupPlaceholder]}" />
+                                        <Button Grid.Column="2" Content="+" Command="{Binding QuickCreateGroupCommand}" />
+                                    </Grid>
+                                </StackPanel>
+
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{Binding L[Organize_TagsTitle]}" FontWeight="SemiBold" />
+                                    <ItemsControl ItemsSource="{Binding TagChoices}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:TagChoiceViewModel">
+                                                <Border Padding="8,4" Margin="0,0,8,8" CornerRadius="6" Background="#14808080">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <CheckBox IsChecked="{Binding IsSelected}" MinWidth="0" Padding="0" />
+                                                        <Border Width="10" Height="10" CornerRadius="5"
+                                                                Background="{Binding ColorHex, Converter={StaticResource HexBrush}}"
+                                                                VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <Grid ColumnDefinitions="*,8,100,8,Auto">
+                                        <TextBox Grid.Column="0" Text="{Binding QuickNewTagName}" PlaceholderText="{Binding L[Organize_NewTagPlaceholder]}" />
+                                        <TextBox Grid.Column="2" Text="{Binding QuickNewTagColor}" PlaceholderText="#3B82F6" />
+                                        <Button Grid.Column="4" Content="+" Command="{Binding QuickCreateTagCommand}" />
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+                </TabControl>
+
+                <!-- Inline Validation Issues -->
+                <ScrollViewer Grid.Row="3" MaxHeight="135" VerticalScrollBarVisibility="Auto" Margin="0,8,0,8">
+                    <ItemsControl ItemsSource="{Binding ValidationIssues}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ValidationIssueViewModel">
+                                <ui:FAInfoBar Severity="{Binding Severity}"
+                                              Message="{Binding Message}"
+                                              IsOpen="True"
+                                              IsClosable="False"
+                                              Margin="0,3" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- Drawer Footer -->
+                <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                    <Button Content="{Binding L[Btn_Cancel]}" Command="{Binding RequestCloseCommand}" Padding="18,8" />
+                    <Button Content="{Binding L[Btn_Save]}" Classes="accent" Command="{Binding SaveCommand}" Padding="20,8" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

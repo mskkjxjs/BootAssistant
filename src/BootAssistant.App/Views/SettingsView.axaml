@@ -1,0 +1,158 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:BootAssistant.App.ViewModels"
+             x:Class="BootAssistant.App.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="18" Margin="0,0,8,0">
+            <TextBlock Text="{Binding L[Settings_Title]}" FontSize="24" FontWeight="SemiBold" />
+
+            <!-- 1. Appearance & Language -->
+            <Border Classes="card">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="{Binding L[Settings_Appearance]}" FontSize="16" FontWeight="SemiBold" />
+                    <Grid ColumnDefinitions="*,220" RowDefinitions="Auto,12,Auto">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding L[Settings_Language]}" VerticalAlignment="Center" />
+                        <ComboBox Grid.Row="0" Grid.Column="1"
+                                  ItemsSource="{Binding LanguageChoices}"
+                                  SelectedItem="{Binding SelectedLanguage}"
+                                  HorizontalAlignment="Stretch" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding L[Settings_Theme]}" VerticalAlignment="Center" />
+                        <ComboBox Grid.Row="2" Grid.Column="1"
+                                  ItemsSource="{Binding ThemeChoices}"
+                                  SelectedItem="{Binding SelectedTheme}"
+                                  HorizontalAlignment="Stretch" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 2. Script Interpreters & Extension Mappings -->
+            <Border Classes="card">
+                <StackPanel Spacing="14">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding L[Settings_Interpreters]}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="{Binding L[Settings_RescanInterpreters]}" Command="{Binding RescanInterpretersCommand}" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,220">
+                        <TextBlock Text="{Binding L[Settings_DefaultPs]}" VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1"
+                                  ItemsSource="{Binding PowerShellChoices}"
+                                  SelectedItem="{Binding DefaultPowerShell}"
+                                  HorizontalAlignment="Stretch" />
+                    </Grid>
+
+                    <!-- Probed Interpreters List -->
+                    <ItemsControl ItemsSource="{Binding DetectedInterpreters}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:LocalizedInterpreterItem">
+                                <Border Padding="10,6" Margin="0,2" CornerRadius="6" Background="#0D808080">
+                                    <Grid ColumnDefinitions="24,250,*">
+                                        <TextBlock Grid.Column="0" Text="●" Foreground="#10B981" IsVisible="{Binding IsAvailable}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="0" Text="○" Opacity="0.4" IsVisible="{Binding !IsAvailable}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <SelectableTextBlock Grid.Column="2" Text="{Binding StatusPathText}" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Editable Extension Mappings Header -->
+                    <Grid ColumnDefinitions="90,8,240,8,*" Margin="0,4,0,0">
+                        <TextBlock Grid.Column="0" Text="{Binding L[Settings_MappingExtHeader]}" FontSize="12" Opacity="0.7" />
+                        <TextBlock Grid.Column="2" Text="{Binding L[Settings_MappingExeHeader]}" FontSize="12" Opacity="0.7" />
+                        <TextBlock Grid.Column="4" Text="{Binding L[Settings_MappingArgsHeader]}" FontSize="12" Opacity="0.7" />
+                    </Grid>
+
+                    <!-- Editable Extension Mappings -->
+                    <ItemsControl ItemsSource="{Binding InterpreterMappings}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:EditableMappingViewModel">
+                                <Grid ColumnDefinitions="90,8,240,8,*" Margin="0,3">
+                                    <TextBox Grid.Column="0" Text="{Binding Extension}" PlaceholderText=".ext" />
+                                    <TextBox Grid.Column="2" Text="{Binding Interpreter}" />
+                                    <TextBox Grid.Column="4" Text="{Binding ArgumentsTemplate}" PlaceholderText="&quot;{script}&quot; {args}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Content="{Binding L[Settings_ResetMappings]}" Command="{Binding ResetDefaultMappingsCommand}" />
+                        <Button Content="{Binding L[Btn_Save]}" Classes="accent" Command="{Binding SaveMappingsCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 3. Log Retention & Disk Usage -->
+            <Border Classes="card">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="{Binding L[Settings_Storage]}" FontSize="16" FontWeight="SemiBold" />
+
+                    <Grid ColumnDefinitions="*,180" RowDefinitions="Auto,10,Auto,10,Auto">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding L[Settings_MaxRuns]}" VerticalAlignment="Center" />
+                        <NumericUpDown Grid.Row="0" Grid.Column="1" Value="{Binding MaxRunsPerTask}" Minimum="1" Maximum="5000" FormatString="0" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding L[Settings_MaxAgeDays]}" VerticalAlignment="Center" />
+                        <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding MaxAgeDays}" Minimum="1" Maximum="3650" FormatString="0" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding L[Settings_MaxSizeMb]}" VerticalAlignment="Center" />
+                        <NumericUpDown Grid.Row="4" Grid.Column="1" Value="{Binding MaxTotalSizeMb}" Minimum="5" Maximum="10240" FormatString="0" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                        <TextBlock Text="{Binding DiskUsageText}" Opacity="0.8" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="{Binding L[Settings_PruneNow]}" Command="{Binding PruneLogsNowCommand}" Margin="0,0,8,0" />
+                        <Button Grid.Column="2" Content="{Binding L[Btn_Save]}" Classes="accent" Command="{Binding SaveRetentionCommand}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 4. Maintenance & Portable Uninstall Cleanup -->
+            <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="{Binding L[Settings_Maintenance]}" FontSize="16" FontWeight="SemiBold" />
+                    <SelectableTextBlock Text="{Binding DataDirectoryPath}" FontSize="12" Opacity="0.7" />
+
+                    <WrapPanel Orientation="Horizontal">
+                        <Button Content="{Binding L[Settings_SyncAll]}" Command="{Binding SyncAllScheduledTasksCommand}" Margin="0,0,8,8" />
+                        <Button Content="{Binding L[Settings_CleanOrphans]}" Command="{Binding CleanOrphanTasksCommand}" Margin="0,0,8,8" />
+                        <Button Content="{Binding L[Settings_OpenDataDir]}" Command="{Binding OpenDataDirectoryCommand}" Margin="0,0,8,8" />
+                        <Button Content="{Binding L[Settings_RemoveAllTasks]}"
+                                Foreground="#EF4444"
+                                Command="{Binding PromptRemoveAllTasksCommand}"
+                                Margin="0,0,8,8" />
+                    </WrapPanel>
+
+                    <ui:FAInfoBar IsOpen="{Binding ShowRemoveAllConfirm}"
+                                  Severity="Warning"
+                                  IsClosable="False"
+                                  Message="{Binding L[Settings_ConfirmRemoveAllMsg]}">
+                        <ui:FAInfoBar.ActionButton>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="{Binding L[Btn_Delete]}" Foreground="#EF4444" Command="{Binding ConfirmRemoveAllTasksCommand}" />
+                                <Button Content="{Binding L[Btn_Cancel]}" Command="{Binding CancelRemoveAllTasksCommand}" />
+                            </StackPanel>
+                        </ui:FAInfoBar.ActionButton>
+                    </ui:FAInfoBar>
+                </StackPanel>
+            </Border>
+
+            <!-- 5. About -->
+            <Border Classes="card">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding L[Settings_About]}" FontSize="16" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding AppVersionText}" Opacity="0.8" />
+                        <TextBlock Text="{Binding L[Settings_LicenseText]}" FontSize="12" Opacity="0.65" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="{Binding L[Settings_OpenRepo]}" Command="{Binding OpenRepositoryCommand}" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

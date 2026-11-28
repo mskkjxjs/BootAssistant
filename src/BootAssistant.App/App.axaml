@@ -1,0 +1,43 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sty="using:FluentAvalonia.Styling"
+             xmlns:vm="using:BootAssistant.App.ViewModels"
+             xmlns:views="using:BootAssistant.App.Views"
+             xmlns:conv="using:BootAssistant.App.Converters"
+             x:Class="BootAssistant.App.App">
+
+    <Application.Resources>
+        <conv:HexBrushConverter x:Key="HexBrush" />
+    </Application.Resources>
+
+    <Application.DataTemplates>
+        <DataTemplate DataType="vm:OverviewViewModel">
+            <views:OverviewView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:TasksViewModel">
+            <views:TasksView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:HistoryViewModel">
+            <views:HistoryView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:TemplatesViewModel">
+            <views:TemplatesView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:SettingsViewModel">
+            <views:SettingsView />
+        </DataTemplate>
+    </Application.DataTemplates>
+
+    <Application.Styles>
+        <sty:FluentAvaloniaTheme PreferSystemTheme="True" PreferUserAccentColor="True" />
+        <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
+
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+    </Application.Styles>
+</Application>

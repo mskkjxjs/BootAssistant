@@ -1,0 +1,106 @@
+<wnd:FAAppWindow xmlns="https://github.com/avaloniaui"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="using:FluentAvalonia.UI.Controls"
+                 xmlns:wnd="using:FluentAvalonia.UI.Windowing"
+                 xmlns:vm="using:BootAssistant.App.ViewModels"
+                 xmlns:svc="using:BootAssistant.App.Services"
+                 x:Class="BootAssistant.App.MainWindow"
+                 x:DataType="vm:MainWindowViewModel"
+                 Title="{Binding L[AppTitle]}"
+                 Width="1240" Height="800"
+                 MinWidth="960" MinHeight="620"
+                 WindowStartupLocation="CenterScreen"
+                 DragDrop.AllowDrop="True">
+
+    <Grid RowDefinitions="Auto,Auto,*">
+        <!-- Global Read-Only Directory Warning -->
+        <ui:FAInfoBar Grid.Row="0"
+                      IsOpen="{Binding ShowReadOnlyBanner}"
+                      IsClosable="False"
+                      Severity="Error"
+                      Message="{Binding L[Banner_ReadOnlyDir]}"
+                      Margin="12,8,12,0" />
+
+        <!-- Global Drift / Moved Portable Folder Warning -->
+        <ui:FAInfoBar Grid.Row="1"
+                      IsOpen="{Binding ShowDriftBanner}"
+                      IsClosable="True"
+                      Severity="Warning"
+                      Message="{Binding DriftBannerText}"
+                      Margin="12,8,12,0">
+            <ui:FAInfoBar.ActionButton>
+                <Button Content="{Binding L[Btn_RepairNow]}"
+                        Classes="accent"
+                        Command="{Binding RepairDriftNowCommand}" />
+            </ui:FAInfoBar.ActionButton>
+        </ui:FAInfoBar>
+
+        <!-- Main Navigation Shell -->
+        <ui:FANavigationView Grid.Row="2"
+                             x:Name="RootNav"
+                             PaneDisplayMode="Left"
+                             IsBackButtonVisible="False"
+                             IsSettingsVisible="False"
+                             OpenPaneLength="210"
+                             SelectionChanged="OnNavSelectionChanged">
+            <ui:FANavigationView.MenuItems>
+                <ui:FANavigationViewItem Content="{Binding L[Nav_Overview]}" Tag="overview">
+                    <ui:FANavigationViewItem.IconSource>
+                        <ui:FASymbolIconSource Symbol="Home" />
+                    </ui:FANavigationViewItem.IconSource>
+                </ui:FANavigationViewItem>
+
+                <ui:FANavigationViewItem Content="{Binding L[Nav_Tasks]}" Tag="tasks" IsSelected="True">
+                    <ui:FANavigationViewItem.IconSource>
+                        <ui:FASymbolIconSource Symbol="AllApps" />
+                    </ui:FANavigationViewItem.IconSource>
+                </ui:FANavigationViewItem>
+
+                <ui:FANavigationViewItem Content="{Binding L[Nav_History]}" Tag="history">
+                    <ui:FANavigationViewItem.IconSource>
+                        <ui:FASymbolIconSource Symbol="Clock" />
+                    </ui:FANavigationViewItem.IconSource>
+                </ui:FANavigationViewItem>
+
+                <ui:FANavigationViewItem Content="{Binding L[Nav_Templates]}" Tag="templates">
+                    <ui:FANavigationViewItem.IconSource>
+                        <ui:FASymbolIconSource Symbol="Library" />
+                    </ui:FANavigationViewItem.IconSource>
+                </ui:FANavigationViewItem>
+            </ui:FANavigationView.MenuItems>
+
+            <ui:FANavigationView.FooterMenuItems>
+                <ui:FANavigationViewItem Content="{Binding L[Nav_Settings]}" Tag="settings">
+                    <ui:FANavigationViewItem.IconSource>
+                        <ui:FASymbolIconSource Symbol="Settings" />
+                    </ui:FANavigationViewItem.IconSource>
+                </ui:FANavigationViewItem>
+            </ui:FANavigationView.FooterMenuItems>
+
+            <Grid>
+                <!-- Active Page -->
+                <ContentControl Content="{Binding CurrentPage}" Margin="20,14,20,18" />
+
+                <!-- Floating Toast / InfoBar Overlay -->
+                <ItemsControl ItemsSource="{Binding Toast.Messages}"
+                              HorizontalAlignment="Right"
+                              VerticalAlignment="Bottom"
+                              Width="420"
+                              Margin="0,0,20,20"
+                              IsHitTestVisible="True">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="svc:ToastMessage">
+                            <ui:FAInfoBar Title="{Binding Title}"
+                                          Message="{Binding Message}"
+                                          Severity="{Binding Severity}"
+                                          IsOpen="True"
+                                          IsClosable="True"
+                                          CloseButtonCommand="{Binding CloseCommand}"
+                                          Margin="0,6,0,0" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+        </ui:FANavigationView>
+    </Grid>
+</wnd:FAAppWindow>

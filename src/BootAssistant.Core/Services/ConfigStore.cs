@@ -1,0 +1,205 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using BootAssistant.Core.Models;
+
+namespace BootAssistant.Core.Services;
+
+/// <summary>
+/// Thread-safe and cross-process atomic store for <c>data/config.json</c>.
+/// Uses a named mutex and write-temp-then-replace to prevent corruption when GUI and Runner access concurrently.
+/// </summary>
+public sealed class ConfigStore
+{
+    private readonly PortablePaths _paths;
+    private readonly AppLogger _logger;
+    private readonly string _mutexName;
+
+    public ConfigStore(PortablePaths paths, AppLogger? logger = null)
+    {
+        _paths = paths;
+        _logger = logger ?? new AppLogger(paths, "ConfigStore");
+        _mutexName = BuildMutexName(paths.ConfigFilePath);
+    }
+
+    public PortablePaths Paths => _paths;
+
+    public AppConfig Load()
+    {
+        return ExecuteWithMutex(() =>
+        {
+            if (!File.Exists(_paths.ConfigFilePath))
+            {
+                return CreateDefaultConfig();
+            }
+
+            try
+            {
+                string json = File.ReadAllText(_paths.ConfigFilePath, Encoding.UTF8);
+                AppConfig? config = JsonSerializer.Deserialize(json, CoreJsonContext.Default.AppConfig);
+                if (config is null)
+                {
+                    return CreateDefaultConfig();
+                }
+
+                MigrateIfNeeded(config);
+                EnsureDefaultMappings(config);
+                return config;
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("Failed to parse config.json; backing up corrupt file and returning defaults.", ex);
+                TryBackupCorruptConfig();
+                return CreateDefaultConfig();
+            }
+        });
+    }
+
+    public void Save(AppConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+
+        ExecuteWithMutex(() =>
+        {
+            _paths.EnsureDirectories();
+            config.SchemaVersion = AppConfig.CurrentSchemaVersion;
+
+            string json = JsonSerializer.Serialize(config, CoreJsonContext.Default.AppConfig);
+            string tempPath = $"{_paths.ConfigFilePath}.{Guid.NewGuid():N}.tmp";
+
+            try
+            {
+                File.WriteAllText(tempPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                File.Move(tempPath, _paths.ConfigFilePath, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(tempPath))
+                {
+                    try
+                    {
+                        File.Delete(tempPath);
+                    }
+                    catch
+                    {
+                        // Ignore cleanup error
+                    }
+                }
+            }
+
+            return true;
+        });
+    }
+
+    public T Mutate<T>(Func<AppConfig, T> mutator)
+    {
+        return ExecuteWithMutex(() =>
+        {
+            AppConfig config;
+            if (!File.Exists(_paths.ConfigFilePath))
+            {
+                config = CreateDefaultConfig();
+            }
+            else
+            {
+                string json = File.ReadAllText(_paths.ConfigFilePath, Encoding.UTF8);
+                config = JsonSerializer.Deserialize(json, CoreJsonContext.Default.AppConfig) ?? CreateDefaultConfig();
+                MigrateIfNeeded(config);
+                EnsureDefaultMappings(config);
+            }
+
+            T result = mutator(config);
+
+            _paths.EnsureDirectories();
+            config.SchemaVersion = AppConfig.CurrentSchemaVersion;
+            string outJson = JsonSerializer.Serialize(config, CoreJsonContext.Default.AppConfig);
+            string tempPath = $"{_paths.ConfigFilePath}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(tempPath, outJson, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(tempPath, _paths.ConfigFilePath, overwrite: true);
+
+            return result;
+        });
+    }
+
+    private static AppConfig CreateDefaultConfig() => new()
+    {
+        SchemaVersion = AppConfig.CurrentSchemaVersion,
+        Groups =
+        [
+            new TaskGroup { Id = "startup", Name = "登录与启动", SortOrder = 0 },
+            new TaskGroup { Id = "maintenance", Name = "定时维护", SortOrder = 1 },
+        ],
+        Tags =
+        [
+            new TaskTag { Id = "silent", Name = "静默", ColorHex = "#3B82F6" },
+            new TaskTag { Id = "daily", Name = "日常", ColorHex = "#10B981" },
+            new TaskTag { Id = "network", Name = "网络", ColorHex = "#8B5CF6" },
+        ],
+    };
+
+    private static void MigrateIfNeeded(AppConfig config)
+    {
+        if (config.SchemaVersion < 1)
+        {
+            config.SchemaVersion = 1;
+        }
+
+        if (string.IsNullOrWhiteSpace(config.TaskFolder))
+        {
+            config.TaskFolder = @"\BootAssistant";
+        }
+    }
+
+    private static void EnsureDefaultMappings(AppConfig config)
+    {
+        if (config.Settings.InterpreterMappings.Count == 0)
+        {
+            config.Settings.InterpreterMappings = InterpreterMapping.CreateDefaults();
+        }
+    }
+
+    private void TryBackupCorruptConfig()
+    {
+        try
+        {
+            string backup = $"{_paths.ConfigFilePath}.{DateTime.Now:yyyyMMddHHmmss}.corrupt.bak";
+            File.Copy(_paths.ConfigFilePath, backup, overwrite: true);
+        }
+        catch
+        {
+            // Ignore backup errors
+        }
+    }
+
+    private T ExecuteWithMutex<T>(Func<T> action)
+    {
+        using Mutex mutex = new(initiallyOwned: false, _mutexName);
+        bool acquired = false;
+        try
+        {
+            try
+            {
+                acquired = mutex.WaitOne(TimeSpan.FromSeconds(10));
+            }
+            catch (AbandonedMutexException)
+            {
+                acquired = true;
+            }
+
+            return action();
+        }
+        finally
+        {
+            if (acquired)
+            {
+                mutex.ReleaseMutex();
+            }
+        }
+    }
+
+    private static string BuildMutexName(string path)
+    {
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(path.ToUpperInvariant()));
+        return $"Local\\BootAssistant_Cfg_{Convert.ToHexString(hash)[..16]}";
+    }
+}

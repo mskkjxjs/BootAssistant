@@ -1,256 +1,114 @@
-# Boot Assistant
+# Boot Assistant 2.0
 
-> A GUI for managing the PowerShell scripts that run at logon or on a schedule — with no console window flashing.
-> The UI supports **English / 简体中文**, switchable at runtime, and defaults to Chinese.
+> A modern, portable Windows automation & program/script scheduler GUI — zero console flashes, 4-mode window control, full execution observability, and rich event/Cron triggers.  
+> Full **简体中文 / English** live UI switching without restart.
 
 [简体中文](README.md) | **English**
 
 ---
 
-## What is this?
+## Overview
 
-**Boot Assistant** is a small Windows desktop app built with **Avalonia 12 / .NET 8**.
+**Boot Assistant 2.0** is a ground-up rewrite built with **.NET 10 + Avalonia 12 + FluentAvalonia 3**.
 
-It does not manage your scripts themselves. It manages **which `.ps1` files are wired into two batch files** inside the `Task` folder:
+It replaces v1's `mshta` / `VBScript` workarounds, generated `.bat` wrappers, `ping` delays, and `HKCU\Run` registry entries with a clean modern architecture: **Configuration as Single Source of Truth + Per-Task Windows Scheduled Tasks + Windowless Native AOT Runner**.
 
-| File | When it runs |
-| --- | --- |
-| `Login.bat` | At Windows logon |
-| `Cron.bat` | Repeatedly, on a fixed interval |
+```mermaid
+flowchart LR
+    GUI["BootAssistant.exe (Avalonia 12 GUI)"] -->|"Atomic R/W"| CFG["data/config.json"]
+    GUI -->|"COM API Sync & Diff"| TS["Windows Task Scheduler \\BootAssistant\\*"]
+    TS -->|"Triggers: Runner.exe run --id <id>"| RUN["BootAssistant.Runner.exe (WinExe, Native AOT)"]
+    RUN -->|"Reads Task Spec"| CFG
+    RUN -->|"Windowless Host + Dynamic Window Mode + Job Object"| P[".ps1 / .bat / .py / .js / .vbs / .exe"]
+    RUN -->|"Streams Logs"| LOG["data/history.db (SQLite WAL) + data/logs/*.log"]
+    GUI -->|"Queries Stats & Logs"| LOG
+```
 
-Drop your `.ps1` files into `Task`, tick them in the UI, optionally give one a delay in seconds, then click **Save & generate bat** — that is all. The app can also read the batch files back and reconstruct the current associations.
+## Key Features
 
-## Features
+- **Zero Console Flashes & 4-Mode Window Control**
+  - Powered by a dedicated `WinExe` launcher (`BootAssistant.Runner.exe`) so console interpreters never flash a black window.
+  - Built-in **Hidden / Minimized / Normal Window / Maximized** window modes — switchable anytime from the **Tasks** right-click context menu or Task Editor, working seamlessly for both direct `.exe` tasks and template-generated app launchers.
+- **Independent Multi-Trigger Scheduling per Task**
+  - **Event Triggers**: At User Logon, At System Startup/Boot (on-demand UAC), On Workstation Unlock (on-demand UAC), When Computer Is Idle, and On Network Connected (`Microsoft-Windows-NetworkProfile/Operational` Event ID 10000 with optional SSID/profile filter).
+  - **Calendar & Time Triggers**: One-time, Repeat every N minutes/hours, Daily, Weekly (multi-day), and Monthly (specific days or last day of month), with configurable delay and random delay.
+  - **Full Cron Expressions**: Powered by `Cronos` with automatic rolling reschedule on execution, supporting both 5-field and 6-field (with seconds) Cron syntax plus live upcoming 5-run previews.
+- **Multi-Language Scripts & Smart Diagnostics**
+  - Supports `.ps1` (Windows PowerShell 5.1 / PowerShell 7+), `.bat` / `.cmd`, `.py` / `.pyw`, `.js` (Node.js / WSH), `.vbs`, `.exe`, and custom interpreter templates.
+  - Auto-probes installed interpreters, extracts leading script comments as descriptions, and warns when Windows PowerShell 5.1 is paired with UTF-8-without-BOM scripts containing non-ASCII characters.
+- **Safe Process-Tree Lifecycle & Concurrency**
+  - Uses a Win32 **Job Object** to terminate the entire descendant process tree on timeout or `StopExisting` cancellation, while cleanly detaching on normal exit so desktop apps intentionally launched by scripts keep running.
+  - Supports Ignore New, Queue, Parallel, and Terminate Existing multi-instance policies.
+- **Execution History & Highlighted Log Viewer**
+  - Records every run in SQLite (`WAL` mode) and streams real-time `stdout` / `stderr` (auto-detecting UTF-8 vs OEM console code pages).
+  - Features a monospace log viewer with **red `stderr` highlighting**, stderr-only filter, keyword search, clipboard copy/export, and per-task success rate & duration mini-trends.
+- **Built-in & Custom Template Library**
+  - Includes 6 built-in templates: **Hide Process Window**, **Delayed / Minimized App Launch** (with file browser & window mode selector), **Run After Internet Reachable**, **Clean Temp Files & Recycle Bin**, **Map Network Drive**, and **Scheduled Directory Backup** (`robocopy`).
+  - Save any existing task as a reusable custom template under `data\templates\`.
+- **100% Portable Data Layout**
+  - Everything lives inside `data\` next to the executable (`config.json`, `history.db`, `logs\`, `scripts\`, `templates\`) — nothing written to `%AppData%` or `HKCU\Run`.
+  - Automatically detects moved portable folders on startup with **One-Click Sync & Repair**, and provides **Remove All Windows Scheduled Tasks** in Settings before deleting the folder.
+- **Modern Fluent Bilingual UI**
+  - Light / Dark / System theme with Windows 11 Mica backdrop (solid fallback on Windows 10), instant `简体中文` / `English` switching without restart, drag-and-drop file creation, batch multi-select operations, collapsible groups, and colored tags.
 
-- **Bilingual UI**: switch between 简体中文 and English from the **Language** box in the top-right corner. The change applies instantly and is remembered in the settings file; Chinese is the default.
-- Scans every `*.ps1` in the `Task` folder and shows the leading comment of each script as its description.
-- Tick a script to add it to `Login.bat` / `Cron.bat`, then save with one click.
-- **Read from bat**: parses the existing associations back out of the batch files, even if they were edited by hand.
-- **No console window**: a generated batch file re-launches itself through `mshta` in a hidden window before running anything, so nothing is visible when launched by the app or Task Scheduler, and a manual double-click flashes at most briefly.
-- **Per-script delay**: the **Delay (s)** column sets a delay for an individual script (0–86400, `0` = run immediately). It delays **that one script only** — never the batch file itself, and it never holds up scripts listed after it.
-- Run a single script or a whole batch file from the UI, also silently.
-- Optional automation, **none of which requires administrator rights**:
-  - **Run at logon**: writes `Login.bat` into `HKCU\...\Run` using a silent command.
-  - **Scheduled task**: registers `Cron.bat` with `schtasks` to run every N minutes, also silently.
+## Quick Start (Portable Release)
 
-## Getting started
+1. Download `BootAssistant-v2.0.0-win-x64.zip` from [Releases](https://github.com/mskkjxjs/BootAssistant/releases).
+2. Extract to any user-writable directory (e.g. `D:\Tools\BootAssistant` — no .NET runtime installation required):
 
-### Requirements
+```text
+BootAssistant/
+├─ BootAssistant.exe          # Modern Avalonia 12 GUI (self-contained single-file)
+├─ BootAssistant.Runner.exe   # Windowless task runner (Native AOT)
+└─ data/
+   ├─ config.json             # Single source of truth: settings, groups, tags, tasks
+   ├─ history.db              # SQLite execution history (WAL mode)
+   ├─ app.log                 # Application diagnostic log
+   ├─ logs/<taskId>/*.log     # Full stdout/stderr logs per run
+   ├─ scripts/                # Managed & template-generated scripts (relative paths)
+   └─ templates/              # Custom user templates
+```
 
-- Windows 10 / 11
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (build only)
+3. Launch `BootAssistant.exe`, click **New Task** (or drag & drop a script/exe into the window, or pick from **Templates**), and click **Save & Sync**.
 
-### Build and run
+## Building from Source
+
+### Prerequisites
+
+- Windows 10 (1809+) or Windows 11
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- *(Optional)* Visual Studio C++ Build Tools — only needed when publishing `BootAssistant.Runner` locally with `-p:EnableRunnerAot=true`
+
+### Commands
 
 ```powershell
 git clone https://github.com/mskkjxjs/BootAssistant.git
 cd BootAssistant
 
-# run from source
-dotnet run --project src/BootAssistant
+# Run all unit & Task Scheduler integration tests
+dotnet test BootAssistant.sln
+
+# Launch the GUI in development
+dotnet run --project src/BootAssistant.App
+
+# Publish self-contained portable binaries
+dotnet publish src/BootAssistant.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+dotnet publish src/BootAssistant.Runner -c Release -r win-x64 -p:EnableRunnerAot=true -o publish
 ```
-
-### Publish
-
-```powershell
-# framework-dependent (target machine needs the .NET 8 runtime)
-dotnet publish src/BootAssistant -c Release -o publish
-
-# self-contained single file (no .NET install required)
-dotnet publish src/BootAssistant -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
-```
-
-After publishing, `publish/Task/` sits next to `BootAssistant.exe` — just drop your own `.ps1` files in there.
-
-### Publishing a release (automated)
-
-The repository ships `.github/workflows/release.yml`: **push a `v*` tag** and GitHub Actions builds the
-self-contained single-file win-x64 build, zips `BootAssistant.exe` together with `Task/`, and publishes
-it to Releases.
-
-```powershell
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-You can also trigger it manually from **Actions → Release → Run workflow** and type the tag.
-
-The resulting zip extracts to a ready-to-run layout:
-
-```
-BootAssistant.exe
-Task/
-├─ Login.bat
-├─ Cron.bat
-├─ HideQQLogin.ps1
-└─ README.md
-```
-
-## Repository layout
-
-```
-BootAssistant/
-├─ BootAssistant.sln
-├─ LICENSE                 MIT
-├─ README.md               Chinese readme
-├─ README.en.md            this file
-├─ .github/workflows/      tag a release and let Actions build it
-├─ src/BootAssistant/      Avalonia application source
-│  ├─ Models/              data models (script item, settings)
-│  ├─ Services/            scanning, bat generation/parsing, hidden launch, localization, registry / scheduled task
-│  ├─ ViewModels/          main window view model
-│  └─ MainWindow.axaml     UI
-└─ Task/                   default script folder, copied next to the exe on build
-   └─ HideQQLogin.ps1      bundled sample script
-```
-
-## Where is the `Task` folder?
-
-The `Task` folder always sits **next to `BootAssistant.exe`**. It holds the two batch files plus the `.ps1` files you write yourself:
-
-```
-<folder containing the exe>/
-├─ BootAssistant.exe
-└─ Task/
-   ├─ Login.bat        <- generated by the app
-   ├─ Cron.bat         <- generated by the app
-   ├─ HideQQLogin.ps1  <- bundled with the app
-   └─ MyScriptA.ps1    <- written by you
-```
-
-- The app creates the `Task` folder and any missing `Login.bat` / `Cron.bat` on startup.
-- Both batch files locate scripts via `%~dp0`, so the whole folder (exe + `Task`) can be moved anywhere.
-- The `Task/` folder at the repository root is copied next to the exe at build time, so a published build
-  ships with `HideQQLogin.ps1` ready to use.
-
-### Bundled script: HideQQLogin.ps1
-
-Hides the QQ login window, for setups where QQ should sign in silently in the background. Tick it into
-**Logon** and it will run at every logon without showing the login window.
-
-## What the generated batch file looks like
-
-```bat
-@echo off
-rem ============================================================
-rem  Boot Assistant - Logon (Login).bat
-rem  This file is generated by Boot Assistant. Do not edit it manually.
-rem  @assistant:generated
-rem  Generated: 2026-09-11 14:00:00
-rem  Scripts: 2
-rem ============================================================
-
-rem Re-launch itself in a hidden window via mshta so no console window appears.
-if "%~1"=="__assistant_hidden__" goto __assistant_run
-if "%~1"=="__assistant_delay" goto %~2
-mshta vbscript:createobject("wscript.shell").run("cmd /c ""%~f0"" __assistant_hidden__",0)(window.close)
-exit /b
-
-:__assistant_run
-setlocal
-cd /d "%~dp0"
-
-rem @assistant:script=示例脚本.ps1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0示例脚本.ps1"
-
-rem @assistant:script=延迟脚本.ps1
-rem @assistant:delay=30
-mshta vbscript:createobject("wscript.shell").run("cmd /c ""%~f0"" __assistant_delay __delay_1",0)(window.close)
-
-endlocal
-exit /b
-
-:__delay_1
-ping -n 31 127.0.0.1 >nul
-powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0延迟脚本.ps1"
-exit /b
-```
-
-Key points:
-
-- `rem @assistant:script=<name>` is the marker the app uses to know which scripts a batch file is associated with.
-- `rem @assistant:delay=<seconds>` records that script's delay; the app reads it back to restore the value in the UI.
-- If a script needs PowerShell 7, switch **Runtime** to `pwsh.exe` in the toolbar and save again.
-- Batch files are written in the system ANSI code page (GBK on Chinese Windows) so that `cmd` parses Chinese paths and file names correctly.
-
-## How the per-script delay works
-
-The delay is **not** a blocking `timeout` or `ping` inside the main batch file — that would make every script after it wait as well.
-
-Instead, for a delayed script the batch file re-invokes itself in a **hidden background process** via `mshta`, passing `__assistant_delay __delay_N` to say "jump to delayed block N":
-
-```bat
-mshta vbscript:createobject("wscript.shell").run("cmd /c ""%~f0"" __assistant_delay __delay_1",0)(window.close)
-```
-
-That new process waits in `:__delay_N` using `ping -n <seconds+1> 127.0.0.1 >nul` (`ping` works without a console window, unlike `timeout`), then runs the script. As a result:
-
-- the main batch file continues immediately, unaffected;
-- each delayed script runs in its own process, independent of the others;
-- the whole wait is invisible.
-
-## How "run at logon" is implemented
-
-It is **not** a shortcut in the Startup folder. The app writes a per-user registry run entry:
-
-- Location: `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`
-- Value name: `BootAssistant-Login`
-- Value data: an `mshta` command:
-
-  ```
-  mshta vbscript:createobject("wscript.shell").run("cmd /c ""<exe folder>\Task\Login.bat"" __assistant_hidden__",0)(window.close)
-  ```
-
-At logon Windows runs that `mshta` command; the VBScript `run(..., 0)` starts `cmd /c Login.bat` with a **hidden window**, so no console window ever appears. Compared with a Startup-folder shortcut this:
-
-- applies to the current user only and **needs no administrator rights**;
-- can pass `__assistant_hidden__` so the batch file goes straight into its silent branch;
-- is fully removed by deleting one registry value, leaving nothing on disk.
-
-The scheduled task (`Cron.bat`) is registered with the same `mshta` command under the Task Scheduler name `BootAssistant-Cron`, so it does not flash a console window on every run either.
-
-> Note: a `Run` value is limited to roughly 260 characters. If the exe lives under a very long path, consider moving it somewhere shorter.
-
-## Settings file
-
-The UI language, runtime, automation switches and cron interval are stored in:
-
-```
-%AppData%\BootAssistant\settings.json
-```
-
-Delete that file to restore the defaults (the UI language defaults to Chinese).
-
-## Script encoding notes
-
-The generated batch file invokes `powershell.exe` (Windows PowerShell 5.1) or `pwsh.exe` (PowerShell 7, switchable in the toolbar).
-
-- **Windows PowerShell 5.1 parses BOM-less `.ps1` files using the system ANSI code page.** If your script contains non-ASCII characters and is saved as "UTF-8 without BOM" (a common VS Code default), 5.1 may mis-parse it. Either switch **Runtime** to `pwsh.exe`, or re-save the script as "UTF-8 with BOM" / ANSI.
-- When reading the leading comment of a script, the app detects UTF-8 (with or without BOM) as well as ANSI, so the descriptions in the list always render correctly.
-- The bundled `HideQQLogin.ps1` is saved as UTF-8 with BOM, so 5.1 parses it correctly out of the box.
 
 ## FAQ
 
-**Q: I ticked a script but nothing happened.**
-You have to click **Save & generate bat** to actually write the files. The window indicates when there are unsaved changes.
+**Q: Does Boot Assistant require Administrator privileges?**  
+No for everyday use. Logon (current user), Interval, Daily/Weekly/Monthly, Cron, Idle, and Network Connected triggers register and run under your interactive user token without storing passwords. UAC elevation is requested on demand *only* when saving a task that uses System Boot, Workstation Unlock, or "Run with highest privileges" — keeping the GUI non-elevated so Explorer drag-and-drop always works.
 
-**Q: I edited a batch file by hand — will it be overwritten?**
-Yes. Before overwriting a batch file it did not generate itself, the app takes a `*.bak.<timestamp>` backup.
+**Q: How do I change the window mode of an app added from the Delayed/Minimized App Launch template?**  
+In the **Tasks** page, right-click the task → **Window Mode** (or click **Edit** and use the **Window Mode** dropdown on the General tab) to switch between *Hidden*, *Minimized*, *Normal Window*, and *Maximized* at any time without editing the script.
 
-**Q: Can the scripts use paths containing Chinese characters?**
-Yes. Batch files are written in the system ANSI code page and locate everything relatively via `%~dp0`.
+**Q: What happens if I move the portable folder to another path or drive?**  
+Open `BootAssistant.exe` from its new location — a top banner automatically detects the path change and lets you click **Sync & Repair Now** to update all scheduled task paths in one click.
 
-**Q: Why use `ping` for the delay instead of `timeout`?**
-`timeout` fails immediately when there is no console window; `ping` waits fine inside a hidden process.
-
-**Q: Do I need to restart the app after switching language?**
-No. The UI refreshes immediately and the choice is saved to the settings file.
-
-## Known limitations
-
-- Windows only; the target framework is `net8.0-windows`.
-- While a delayed script is waiting there is no UI feedback — it is fire-and-forget by design.
-- The minimum `Cron.bat` interval is 1 minute, as limited by Windows Task Scheduler.
+**Q: How do I cleanly uninstall before deleting the portable folder?**  
+Go to **Settings → Portable Maintenance & Cleanup → Remove All Windows Scheduled Tasks**, confirm removal of `\BootAssistant\*`, and delete the folder.
 
 ## License
 

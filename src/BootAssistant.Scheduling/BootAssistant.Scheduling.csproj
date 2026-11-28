@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>BootAssistant.Scheduling</RootNamespace>
+    <AssemblyName>BootAssistant.Scheduling</AssemblyName>
+    <IsAotCompatible>true</IsAotCompatible>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BootAssistant.Core\BootAssistant.Core.csproj" />
+  </ItemGroup>
+</Project>

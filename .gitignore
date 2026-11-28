@@ -1,11 +1,12 @@
 bin/
 obj/
+publish/
+artifacts/
+data/
 .vs/
+.idea/
 *.user
 *.suo
-
-# 运行时产物
-Task/*.bak
-Task/*.bak.*
-Task/*.log
-publish/
+*.zip
+*.log
+*.bak
