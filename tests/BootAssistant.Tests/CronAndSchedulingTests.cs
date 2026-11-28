@@ -10,8 +10,9 @@ public sealed class CronAndSchedulingTests
     [Fact]
     public void CronHelper_CalculatesNextFiveRunsAndSummaryAccurately()
     {
+        TimeZoneInfo tzUtc8 = TimeZoneInfo.CreateCustomTimeZone("UTC+8", TimeSpan.FromHours(8), "UTC+8", "UTC+8");
         DateTimeOffset baseline = new(2026, 11, 28, 8, 0, 0, TimeSpan.FromHours(8)); // Saturday
-        IReadOnlyList<DateTimeOffset> next5 = CronHelper.GetNextOccurrences("0 9 * * 1-5", includeSeconds: false, baseline, count: 5);
+        IReadOnlyList<DateTimeOffset> next5 = CronHelper.GetNextOccurrences("0 9 * * 1-5", includeSeconds: false, baseline, count: 5, timeZone: tzUtc8);
 
         Assert.Equal(5, next5.Count);
         // Next Monday is 2026-11-30 09:00

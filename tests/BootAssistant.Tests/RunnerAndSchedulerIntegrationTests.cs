@@ -45,6 +45,7 @@ public sealed class RunnerAndSchedulerIntegrationTests : IDisposable
         File.WriteAllText(
             scriptPath,
             """
+            [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
             Write-Output "你好世界 Hello BootAssistant"
             [Console]::Error.WriteLine("警告输出 stderr line")
             exit 0
