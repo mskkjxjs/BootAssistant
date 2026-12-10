@@ -176,9 +176,9 @@ public static partial class TaskXmlBuilder
         sb.AppendLine("    <RunOnlyIfIdle>false</RunOnlyIfIdle>");
         sb.AppendLine("    <WakeToRun>false</WakeToRun>");
 
-        // Give Runner +60s buffer to kill child process tree cleanly and record TimedOut before OS forcibly terminates Runner
+        // Give Runner +60s (+ task startup delay) buffer to kill child process tree cleanly and record TimedOut before OS forcibly terminates Runner
         string execLimit = task.Options.TimeoutSeconds > 0
-            ? FormatSecondsDuration(task.Options.TimeoutSeconds + 60)
+            ? FormatSecondsDuration(task.Options.TimeoutSeconds + Math.Max(0, task.DelaySeconds) + 60)
             : "PT0S";
         sb.Append("    <ExecutionTimeLimit>").Append(execLimit).AppendLine("</ExecutionTimeLimit>");
         sb.AppendLine("    <Priority>7</Priority>");
@@ -203,9 +203,8 @@ public static partial class TaskXmlBuilder
         {
             case OneTimeTrigger once:
             {
-                DateTimeOffset startAt = once.RunAt.AddSeconds(once.DelaySeconds);
                 sb.AppendLine("    <TimeTrigger>");
-                AppendStartEndEnabled(sb, startAt, once.EndBoundary, once.IsEnabled);
+                AppendStartEndEnabled(sb, once.RunAt, once.EndBoundary, once.IsEnabled);
                 AppendRandomDelay(sb, once.RandomDelaySeconds);
                 sb.AppendLine("    </TimeTrigger>");
                 break;
@@ -213,8 +212,7 @@ public static partial class TaskXmlBuilder
 
             case IntervalTrigger interval:
             {
-                DateTimeOffset anchor = interval.StartBoundary ?? new DateTimeOffset(2026, 1, 1, 0, 0, 0, now.Offset);
-                DateTimeOffset startAt = anchor.AddSeconds(interval.DelaySeconds);
+                DateTimeOffset startAt = interval.StartBoundary ?? new DateTimeOffset(2026, 1, 1, 0, 0, 0, now.Offset);
                 int mins = Math.Clamp(interval.EveryMinutes, 1, 44640); // Task Scheduler Repetition Interval max is 31 days (44640m)
                 sb.AppendLine("    <TimeTrigger>");
                 sb.AppendLine("      <Repetition>");
@@ -251,7 +249,7 @@ public static partial class TaskXmlBuilder
 
             case DailyTrigger daily:
             {
-                DateTimeOffset startAt = BuildCalendarStartBoundary(daily.StartBoundary, daily.TimeOfDay, daily.DelaySeconds, now.Offset);
+                DateTimeOffset startAt = BuildCalendarStartBoundary(daily.StartBoundary, daily.TimeOfDay, 0, now.Offset);
                 sb.AppendLine("    <CalendarTrigger>");
                 AppendStartEndEnabled(sb, startAt, daily.EndBoundary, daily.IsEnabled);
                 AppendRandomDelay(sb, daily.RandomDelaySeconds);
@@ -264,7 +262,7 @@ public static partial class TaskXmlBuilder
 
             case WeeklyTrigger weekly:
             {
-                DateTimeOffset startAt = BuildCalendarStartBoundary(weekly.StartBoundary, weekly.TimeOfDay, weekly.DelaySeconds, now.Offset);
+                DateTimeOffset startAt = BuildCalendarStartBoundary(weekly.StartBoundary, weekly.TimeOfDay, 0, now.Offset);
                 sb.AppendLine("    <CalendarTrigger>");
                 AppendStartEndEnabled(sb, startAt, weekly.EndBoundary, weekly.IsEnabled);
                 AppendRandomDelay(sb, weekly.RandomDelaySeconds);
@@ -286,7 +284,7 @@ public static partial class TaskXmlBuilder
 
             case MonthlyTrigger monthly:
             {
-                DateTimeOffset startAt = BuildCalendarStartBoundary(monthly.StartBoundary, monthly.TimeOfDay, monthly.DelaySeconds, now.Offset);
+                DateTimeOffset startAt = BuildCalendarStartBoundary(monthly.StartBoundary, monthly.TimeOfDay, 0, now.Offset);
                 sb.AppendLine("    <CalendarTrigger>");
                 AppendStartEndEnabled(sb, startAt, monthly.EndBoundary, monthly.IsEnabled);
                 AppendRandomDelay(sb, monthly.RandomDelaySeconds);
@@ -326,7 +324,6 @@ public static partial class TaskXmlBuilder
                 {
                     sb.Append("      <UserId>").Append(Escape(currentUser)).AppendLine("</UserId>");
                 }
-                AppendDelay(sb, logon.DelaySeconds);
                 sb.AppendLine("    </LogonTrigger>");
                 break;
             }
@@ -335,7 +332,6 @@ public static partial class TaskXmlBuilder
             {
                 sb.AppendLine("    <BootTrigger>");
                 AppendOptionalStartEndEnabled(sb, boot.StartBoundary, boot.EndBoundary, boot.IsEnabled);
-                AppendDelay(sb, boot.DelaySeconds);
                 sb.AppendLine("    </BootTrigger>");
                 break;
             }
@@ -349,7 +345,6 @@ public static partial class TaskXmlBuilder
                 {
                     sb.Append("      <UserId>").Append(Escape(currentUser)).AppendLine("</UserId>");
                 }
-                AppendDelay(sb, unlock.DelaySeconds);
                 sb.AppendLine("    </SessionStateChangeTrigger>");
                 break;
             }
@@ -376,7 +371,6 @@ public static partial class TaskXmlBuilder
                 sb.AppendLine("    <EventTrigger>");
                 AppendOptionalStartEndEnabled(sb, network.StartBoundary, network.EndBoundary, network.IsEnabled);
                 sb.Append("      <Subscription>").Append(Escape(subscriptionRaw)).AppendLine("</Subscription>");
-                AppendDelay(sb, network.DelaySeconds);
                 sb.AppendLine("    </EventTrigger>");
                 break;
             }
@@ -429,14 +423,6 @@ public static partial class TaskXmlBuilder
             sb.Append("      <EndBoundary>").Append(FormatIsoTimestamp(e)).AppendLine("</EndBoundary>");
         }
         sb.Append("      <Enabled>").Append(BoolXml(enabled)).AppendLine("</Enabled>");
-    }
-
-    private static void AppendDelay(StringBuilder sb, int seconds)
-    {
-        if (seconds > 0)
-        {
-            sb.Append("      <Delay>").Append(FormatSecondsDuration(seconds)).AppendLine("</Delay>");
-        }
     }
 
     private static void AppendRandomDelay(StringBuilder sb, int seconds)

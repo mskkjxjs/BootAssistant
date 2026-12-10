@@ -14,6 +14,7 @@ public sealed class TaskDefinition
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.Now;
 
     public string ScriptPath { get; set; } = string.Empty;
+    public int DelaySeconds { get; set; }
     public ScriptType ScriptType { get; set; } = ScriptType.Auto;
     public PowerShellEdition PowerShellEdition { get; set; } = PowerShellEdition.Default;
     public string? InterpreterOverride { get; set; }

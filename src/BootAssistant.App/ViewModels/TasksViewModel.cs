@@ -23,6 +23,8 @@ public partial class TaskRowViewModel : ViewModelBase
         string typeBadge,
         string typeColor,
         string windowStyleBadge,
+        string delayBadge,
+        bool hasDelay,
         string triggerSummary,
         string nextRunText,
         string lastResultText,
@@ -46,6 +48,8 @@ public partial class TaskRowViewModel : ViewModelBase
         TypeBadge = typeBadge;
         TypeColor = typeColor;
         WindowStyleBadge = windowStyleBadge;
+        DelayBadge = delayBadge;
+        HasDelay = hasDelay;
         TriggerSummary = triggerSummary;
         NextRunText = nextRunText;
         LastResultText = lastResultText;
@@ -80,6 +84,8 @@ public partial class TaskRowViewModel : ViewModelBase
     public string TypeBadge { get; }
     public string TypeColor { get; }
     public string WindowStyleBadge { get; }
+    public string DelayBadge { get; }
+    public bool HasDelay { get; }
     public string TriggerSummary { get; }
     public string NextRunText { get; }
     public string LastResultText { get; }
@@ -289,6 +295,7 @@ public partial class TasksViewModel : ViewModelBase
             Name = Path.GetFileNameWithoutExtension(first),
             Description = ScriptMetadataScanner.ExtractDescription(first),
             ScriptPath = _state.Paths.ToPortablePath(first),
+            DelaySeconds = Ps1DelaySynchronizer.TryReadEmbeddedDelaySeconds(first) ?? 0,
             Options = new TaskExecutionOptions
             {
                 WindowStyle = InterpreterResolver.IsPeGuiSubsystem(first) ? TaskWindowStyle.Normal : TaskWindowStyle.Hidden,
@@ -406,6 +413,9 @@ public partial class TasksViewModel : ViewModelBase
                 _ => L["WinStyle_Short_Hidden"],
             };
 
+            bool hasDelay = captured.DelaySeconds > 0;
+            string delayBadge = hasDelay ? L.Format("Tasks_DelayBadgeFmt", captured.DelaySeconds) : string.Empty;
+
             TaskRowViewModel row = new(
                 captured,
                 groupName,
@@ -413,6 +423,8 @@ public partial class TasksViewModel : ViewModelBase
                 typeBadge,
                 typeColor,
                 winStyleBadge,
+                delayBadge,
+                hasDelay,
                 CronHelper.SummarizeTriggers(captured.Triggers, isEn),
                 nextRunText,
                 lastText,

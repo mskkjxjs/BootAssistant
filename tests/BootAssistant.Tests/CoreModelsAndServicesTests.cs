@@ -173,12 +173,24 @@ public sealed class CoreModelsAndServicesTests : IDisposable
             hideTpl,
             new Dictionary<string, string> { ["ProcessNames"] = "QQ, WeChat", ["WaitSeconds"] = "15" },
             "HideChatLogins",
+            delaySeconds: 15,
             isEnglish: false);
 
+        Assert.Equal(15, draft.DelaySeconds);
         string generatedPath = _paths.ResolvePath(draft.ScriptPath);
         Assert.True(File.Exists(generatedPath));
         string scriptText = File.ReadAllText(generatedPath);
         Assert.Contains("QQ, WeChat", scriptText);
+        Assert.Contains("Start-Sleep -Seconds 15", scriptText);
+        Assert.Equal(15, Ps1DelaySynchronizer.TryReadEmbeddedDelaySeconds(generatedPath));
+
+        // Updating delay to 5 updates Start-Sleep in-place; updating to 0 removes the block cleanly
+        Ps1DelaySynchronizer.TrySyncPs1File(_paths, draft.ScriptPath, 5);
+        Assert.Contains("Start-Sleep -Seconds 5", File.ReadAllText(generatedPath));
+        Assert.DoesNotContain("Start-Sleep -Seconds 15", File.ReadAllText(generatedPath));
+
+        Ps1DelaySynchronizer.TrySyncPs1File(_paths, draft.ScriptPath, 0);
+        Assert.DoesNotContain("BootAssistant:DelayStart", File.ReadAllText(generatedPath));
 
         // Save as custom template and reload
         ScriptTemplate custom = svc.SaveTaskAsTemplate(draft, "MySavedTemplate", "Custom desc", "Custom");
@@ -193,8 +205,11 @@ public sealed class CoreModelsAndServicesTests : IDisposable
             launchTpl,
             new Dictionary<string, string> { ["AppPath"] = @"C:\Windows\notepad.exe", ["WindowStyle"] = "Minimized" },
             "LaunchNotepad",
+            delaySeconds: 12,
             isEnglish: false);
         Assert.Equal(TaskWindowStyle.Minimized, appTask.Options.WindowStyle);
+        Assert.Equal(12, appTask.DelaySeconds);
+        Assert.Contains("Start-Sleep -Seconds 12", File.ReadAllText(_paths.ResolvePath(appTask.ScriptPath)));
 
         // Changing WindowStyle in Task Management updates BOOTASSISTANT_WINDOW_STYLE injected at runtime
         appTask.Options.WindowStyle = TaskWindowStyle.Normal;

@@ -126,7 +126,16 @@ public sealed class AppStateService
 
         ActiveRunningTaskIds.Add(task.Id);
         NotifyStateChanged();
-        Toast.Info(l.Bi($"已后台启动任务「{task.Name}」…", $"Started task '{task.Name}' in background…"));
+        if (task.DelaySeconds > 0)
+        {
+            Toast.Info(l.Bi(
+                $"已启动任务「{task.Name}」（将按配置延迟 {task.DelaySeconds} 秒后执行）…",
+                $"Started task '{task.Name}' (waiting {task.DelaySeconds}s delay before execution)…"));
+        }
+        else
+        {
+            Toast.Info(l.Bi($"已后台启动任务「{task.Name}」…", $"Started task '{task.Name}' in background…"));
+        }
 
         try
         {

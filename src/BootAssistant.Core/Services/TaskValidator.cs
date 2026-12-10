@@ -110,6 +110,14 @@ public sealed class TaskValidator
             }
         }
 
+        if (task.DelaySeconds < 0)
+        {
+            issues.Add(new ValidationIssue(
+                ValidationSeverity.Error,
+                nameof(TaskDefinition.DelaySeconds),
+                isEnglish ? "Delay seconds cannot be negative." : "延迟运行秒数不能为负数。"));
+        }
+
         if (task.Options.TimeoutSeconds < 0)
         {
             issues.Add(new ValidationIssue(

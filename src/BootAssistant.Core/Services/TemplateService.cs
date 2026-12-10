@@ -65,10 +65,12 @@ public sealed class TemplateService
         ScriptTemplate template,
         IReadOnlyDictionary<string, string> parameterValues,
         string desiredTaskName,
+        int delaySeconds,
         bool isEnglish)
     {
         _paths.EnsureDirectories();
 
+        int effectiveDelay = Math.Max(0, delaySeconds);
         string rendered = template.ScriptContent;
         foreach (TemplateParameter param in template.Parameters)
         {
@@ -84,6 +86,11 @@ public sealed class TemplateService
         if (!ext.StartsWith('.'))
         {
             ext = "." + ext;
+        }
+
+        if (ext.Equals(".ps1", StringComparison.OrdinalIgnoreCase))
+        {
+            rendered = Ps1DelaySynchronizer.ApplyDelayBlockToContent(rendered, effectiveDelay);
         }
 
         string safeBaseName = PortablePaths.SanitizeFileSegment(
@@ -104,6 +111,10 @@ public sealed class TemplateService
         List<TriggerDefinition> clonedTriggers = template.RecommendedTriggers
             .Select(CloneTrigger)
             .ToList();
+        foreach (TriggerDefinition trig in clonedTriggers)
+        {
+            trig.DelaySeconds = 0;
+        }
 
         TaskWindowStyle resolvedWindowStyle = template.RecommendedWindowStyle;
         if (parameterValues.TryGetValue("WindowStyle", out string? rawWs) &&
@@ -121,6 +132,7 @@ public sealed class TemplateService
             Name = string.IsNullOrWhiteSpace(desiredTaskName) ? template.GetDisplayName(isEnglish) : desiredTaskName,
             Description = template.GetDisplayDescription(isEnglish),
             ScriptPath = portableScriptPath,
+            DelaySeconds = effectiveDelay,
             ScriptType = ScriptType.Auto,
             Options = new TaskExecutionOptions
             {
@@ -150,7 +162,9 @@ public sealed class TemplateService
         Directory.CreateDirectory(folderPath);
 
         string scriptFileName = $"template{ext}";
-        string scriptContent = TextEncodings.ReadAuto(fullScriptPath);
+        string scriptContent = Ps1DelaySynchronizer.IsPowerShellScriptPath(fullScriptPath)
+            ? Ps1DelaySynchronizer.ApplyDelayBlockToContent(TextEncodings.ReadAuto(fullScriptPath), 0)
+            : TextEncodings.ReadAuto(fullScriptPath);
 
         ScriptTemplate tpl = new()
         {
@@ -163,8 +177,10 @@ public sealed class TemplateService
             CategoryEn = string.IsNullOrWhiteSpace(category) ? "Custom" : category,
             ScriptFileName = scriptFileName,
             ScriptExtension = ext,
+            RecommendedDelaySeconds = task.DelaySeconds,
             RecommendedTriggers = task.Triggers.Select(CloneTrigger).ToList(),
             RecommendedHideWindow = task.Options.HideWindow,
+            RecommendedWindowStyle = task.Options.WindowStyle,
             ScriptContent = scriptContent,
             IsBuiltIn = false,
         };
@@ -198,7 +214,8 @@ public sealed class TemplateService
             CategoryEn = "Startup",
             ScriptFileName = "HideProcessWindow.ps1",
             ScriptExtension = ".ps1",
-            RecommendedTriggers = [new LogonTrigger { DelaySeconds = 5 }],
+            RecommendedDelaySeconds = 10,
+            RecommendedTriggers = [new LogonTrigger()],
             Parameters =
             [
                 new TemplateParameter
@@ -277,7 +294,8 @@ public sealed class TemplateService
             CategoryEn = "Startup",
             ScriptFileName = "DelayedLaunch.ps1",
             ScriptExtension = ".ps1",
-            RecommendedTriggers = [new LogonTrigger { DelaySeconds = 20 }],
+            RecommendedDelaySeconds = 15,
+            RecommendedTriggers = [new LogonTrigger()],
             RecommendedWindowStyle = TaskWindowStyle.Minimized,
             Parameters =
             [
@@ -339,7 +357,8 @@ public sealed class TemplateService
             CategoryEn = "Network",
             ScriptFileName = "WaitForNetwork.ps1",
             ScriptExtension = ".ps1",
-            RecommendedTriggers = [new LogonTrigger { DelaySeconds = 5 }, new NetworkConnectedTrigger()],
+            RecommendedDelaySeconds = 5,
+            RecommendedTriggers = [new LogonTrigger(), new NetworkConnectedTrigger()],
             Parameters =
             [
                 new TemplateParameter
@@ -458,7 +477,8 @@ public sealed class TemplateService
             CategoryEn = "Network",
             ScriptFileName = "MapNetworkDrive.ps1",
             ScriptExtension = ".ps1",
-            RecommendedTriggers = [new LogonTrigger { DelaySeconds = 10 }],
+            RecommendedDelaySeconds = 10,
+            RecommendedTriggers = [new LogonTrigger()],
             Parameters =
             [
                 new TemplateParameter

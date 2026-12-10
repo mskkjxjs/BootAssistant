@@ -162,6 +162,9 @@
                                             <Border Padding="6,1" CornerRadius="4" Background="#183B82F6">
                                                 <TextBlock Text="{Binding WindowStyleBadge}" FontSize="11" Foreground="#3B82F6" />
                                             </Border>
+                                            <Border Padding="6,1" CornerRadius="4" Background="#1FD97706" IsVisible="{Binding HasDelay}">
+                                                <TextBlock Text="{Binding DelayBadge}" FontSize="11" Foreground="#D97706" />
+                                            </Border>
                                         </StackPanel>
 
                                         <TextBlock Text="{Binding Description}"
@@ -274,6 +277,9 @@
                                                         <TextBlock Text="{Binding TriggerSummary}" FontSize="12" Foreground="#3B82F6" />
                                                         <Border Padding="5,1" CornerRadius="4" Background="#183B82F6">
                                                             <TextBlock Text="{Binding WindowStyleBadge}" FontSize="10.5" Foreground="#3B82F6" />
+                                                        </Border>
+                                                        <Border Padding="5,1" CornerRadius="4" Background="#1FD97706" IsVisible="{Binding HasDelay}">
+                                                            <TextBlock Text="{Binding DelayBadge}" FontSize="10.5" Foreground="#D97706" />
                                                         </Border>
                                                     </StackPanel>
                                                     <TextBlock Text="{Binding LastResultText}" FontSize="11.5" Foreground="{Binding LastStatusColor, Converter={StaticResource HexBrush}}" />

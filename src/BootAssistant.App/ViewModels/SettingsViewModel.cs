@@ -94,7 +94,7 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     private bool _showRemoveAllConfirm;
 
-    public string AppVersionText => "v2.0.0 (.NET 10 · Avalonia 12 · FluentAvalonia 3)";
+    public string AppVersionText => "v2.0.1 (.NET 10 · Avalonia 12 · FluentAvalonia 3)";
     public string RepoUrl => "https://github.com/mskkjxjs/BootAssistant";
     public string DataDirectoryPath => _state.Paths.DataDirectory;
 

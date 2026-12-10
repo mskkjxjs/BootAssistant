@@ -37,10 +37,16 @@
                 <StackPanel Grid.Row="0" Spacing="10" Margin="0,0,0,12">
                     <TextBlock Text="{Binding L[Templates_ParamForm]}" FontSize="16" FontWeight="SemiBold" />
 
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="{Binding L[Editor_TaskName]}" FontSize="12.5" Opacity="0.85" />
-                        <TextBox Text="{Binding TaskNameInput}" />
-                    </StackPanel>
+                    <Grid ColumnDefinitions="*,12,180">
+                        <StackPanel Grid.Column="0" Spacing="4">
+                            <TextBlock Text="{Binding L[Editor_TaskName]}" FontSize="12.5" Opacity="0.85" />
+                            <TextBox Text="{Binding TaskNameInput}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="4">
+                            <TextBlock Text="{Binding L[Editor_DelaySeconds]}" FontSize="12.5" Opacity="0.85" />
+                            <NumericUpDown Value="{Binding DelaySecondsInput}" Minimum="0" Maximum="86400" FormatString="0" />
+                        </StackPanel>
+                    </Grid>
 
                     <ItemsControl ItemsSource="{Binding ParameterInputs}" IsVisible="{Binding HasParameters}">
                         <ItemsControl.ItemTemplate>

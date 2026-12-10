@@ -395,6 +395,7 @@ public partial class TaskEditorViewModel : ViewModelBase
     [ObservableProperty] private string _name = string.Empty;
     [ObservableProperty] private string _description = string.Empty;
     [ObservableProperty] private string _scriptPath = string.Empty;
+    [ObservableProperty] private decimal _delaySeconds;
     [ObservableProperty] private bool _copyIntoManagedScripts;
     [ObservableProperty] private FilterChoice<ScriptType>? _selectedScriptType;
     [ObservableProperty] private FilterChoice<PowerShellEdition>? _selectedPsEdition;
@@ -427,6 +428,7 @@ public partial class TaskEditorViewModel : ViewModelBase
     partial void OnNameChanged(string value) => MarkDirtyAndValidate();
     partial void OnDescriptionChanged(string value) => MarkDirtyAndValidate();
     partial void OnScriptPathChanged(string value) => MarkDirtyAndValidate();
+    partial void OnDelaySecondsChanged(decimal value) => MarkDirtyAndValidate();
     partial void OnSelectedScriptTypeChanged(FilterChoice<ScriptType>? value) => MarkDirtyAndValidate();
     partial void OnSelectedPsEditionChanged(FilterChoice<PowerShellEdition>? value) => MarkDirtyAndValidate();
     partial void OnInterpreterOverrideChanged(string value) => MarkDirtyAndValidate();
@@ -460,6 +462,7 @@ public partial class TaskEditorViewModel : ViewModelBase
         Name = source.Name;
         Description = source.Description;
         ScriptPath = source.ScriptPath;
+        DelaySeconds = source.DelaySeconds;
         CopyIntoManagedScripts = isNew && !string.IsNullOrWhiteSpace(source.ScriptPath) && !_state.Paths.IsInsideBaseDirectory(source.ScriptPath);
 
         SelectedScriptType = ScriptTypeChoices.FirstOrDefault(x => x.Value == source.ScriptType) ?? ScriptTypeChoices[0];
@@ -545,6 +548,10 @@ public partial class TaskEditorViewModel : ViewModelBase
         if (InterpreterResolver.IsPeGuiSubsystem(fullPath))
         {
             SelectedWindowStyle = WindowStyleChoices.FirstOrDefault(x => x.Value == TaskWindowStyle.Normal) ?? SelectedWindowStyle;
+        }
+        else if (Ps1DelaySynchronizer.TryReadEmbeddedDelaySeconds(fullPath) is { } embeddedDelay)
+        {
+            DelaySeconds = embeddedDelay;
         }
 
         CopyIntoManagedScripts = !_state.Paths.IsInsideBaseDirectory(fullPath);
@@ -656,6 +663,9 @@ public partial class TaskEditorViewModel : ViewModelBase
                 CopyIntoManagedScripts = false;
             }
         }
+
+        // Write/update/remove Start-Sleep -Seconds N directly inside managed .ps1 scripts
+        Ps1DelaySynchronizer.TrySyncPs1File(_state.Paths, candidate.ScriptPath, candidate.DelaySeconds);
 
         IReadOnlyList<ValidationIssue> issues = _state.TaskValidator.Validate(candidate, _state.Config.Settings, L.IsEnglish);
         PopulateValidationIssues(issues);
@@ -796,6 +806,7 @@ public partial class TaskEditorViewModel : ViewModelBase
             CreatedAt = _createdAt,
             UpdatedAt = DateTimeOffset.Now,
             ScriptPath = ScriptPath.Trim(),
+            DelaySeconds = Math.Max(0, (int)DelaySeconds),
             ScriptType = SelectedScriptType?.Value ?? ScriptType.Auto,
             PowerShellEdition = SelectedPsEdition?.Value ?? PowerShellEdition.Default,
             InterpreterOverride = string.IsNullOrWhiteSpace(InterpreterOverride) ? null : InterpreterOverride.Trim(),

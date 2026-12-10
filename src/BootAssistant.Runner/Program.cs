@@ -186,9 +186,56 @@ public static class Program
 
             try
             {
+                bool hasEmbeddedPs1Delay = Ps1DelaySynchronizer.HasEmbeddedManagedDelay(fullScriptPath);
+                int runnerWaitSeconds = !hasEmbeddedPs1Delay ? Math.Max(0, task.DelaySeconds) : 0;
+
+                if (task.DelaySeconds > 0 && logWriter is not null)
+                {
+                    string delayMode = hasEmbeddedPs1Delay
+                        ? $"embedded Start-Sleep -Seconds {task.DelaySeconds} in .ps1"
+                        : $"runner pre-launch wait {task.DelaySeconds}s";
+                    await logWriter.WriteLineAsync($"# Delay: {delayMode}").ConfigureAwait(false);
+                    await logWriter.FlushAsync().ConfigureAwait(false);
+                }
+
+                if (runnerWaitSeconds > 0)
+                {
+                    try
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(runnerWaitSeconds), externalKillCts.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        record.EndedAt = DateTimeOffset.Now;
+                        record.DurationMs = (long)(record.EndedAt.Value - record.StartedAt).TotalMilliseconds;
+                        record.ExitCode = -1;
+                        record.Status = RunStatus.Killed;
+                        record.ErrorSummary = "Terminated during startup delay.";
+                        historyStore.UpdateCompletion(record);
+                        return 1;
+                    }
+                }
+
+                TaskExecutionOptions effectiveOptions = task.Options;
+                if (hasEmbeddedPs1Delay && task.DelaySeconds > 0 && task.Options.TimeoutSeconds > 0)
+                {
+                    effectiveOptions = new TaskExecutionOptions
+                    {
+                        WindowStyle = task.Options.WindowStyle,
+                        TimeoutSeconds = task.Options.TimeoutSeconds + task.DelaySeconds,
+                        CaptureOutput = task.Options.CaptureOutput,
+                        MultiInstancePolicy = task.Options.MultiInstancePolicy,
+                        OnlyOnAcPower = task.Options.OnlyOnAcPower,
+                        StopOnBattery = task.Options.StopOnBattery,
+                        StartWhenAvailable = task.Options.StartWhenAvailable,
+                        RunWithHighestPrivileges = task.Options.RunWithHighestPrivileges,
+                        LogRetentionOverride = task.Options.LogRetentionOverride,
+                    };
+                }
+
                 ProcessExecutionResult execResult = await Win32ProcessRunner.ExecuteAsync(
                     invocation,
-                    task.Options,
+                    effectiveOptions,
                     logWriter,
                     externalKillCts.Token).ConfigureAwait(false);
 

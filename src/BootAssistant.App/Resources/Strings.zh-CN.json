@@ -84,6 +84,7 @@
   "Tasks_LastResult": "上次结果：",
   "Tasks_NeverRun": "尚未运行",
   "Tasks_EventDriven": "按事件触发",
+  "Tasks_DelayBadgeFmt": "⏱ 延迟 {0}s",
   "Tip_UacAdmin": "该任务需管理员权限 (UAC)",
 
   "Organize_GroupsTitle": "任务分组",
@@ -112,6 +113,8 @@
   "Editor_ScriptPlaceholder": "例如：data\\scripts\\demo.ps1 或 E:\\Tools\\App.exe",
   "Editor_Browse": "浏览…",
   "Editor_ImportToManaged": "复制到 data\\scripts 目录托管（保存为便携相对路径）",
+  "Editor_DelaySeconds": "延迟运行（秒）",
+  "Editor_DelayHint": "对托管 .ps1 脚本会直接在脚本内写入并同步 Start-Sleep，对 .exe/.bat/.py 等由启动器等待；点击「立即运行」与开机/计划触发均一致等待。",
   "Editor_ScriptType": "脚本/程序类型",
   "Editor_PsEdition": "PowerShell 版本",
   "Editor_InterpreterOverride": "解释器覆盖（可选，留空则按默认规则自动解析）",

@@ -42,7 +42,12 @@ public sealed class ConfigStore
                     return CreateDefaultConfig();
                 }
 
-                MigrateIfNeeded(config);
+                if (MigrateIfNeeded(config, _paths))
+                {
+                    // Persist migrated task-level delays & synced .ps1 Start-Sleep blocks
+                    string migratedJson = JsonSerializer.Serialize(config, CoreJsonContext.Default.AppConfig);
+                    File.WriteAllText(_paths.ConfigFilePath, migratedJson, new UTF8Encoding(false));
+                }
                 EnsureDefaultMappings(config);
                 return config;
             }
@@ -104,7 +109,7 @@ public sealed class ConfigStore
             {
                 string json = File.ReadAllText(_paths.ConfigFilePath, Encoding.UTF8);
                 config = JsonSerializer.Deserialize(json, CoreJsonContext.Default.AppConfig) ?? CreateDefaultConfig();
-                MigrateIfNeeded(config);
+                MigrateIfNeeded(config, _paths);
                 EnsureDefaultMappings(config);
             }
 
@@ -137,17 +142,61 @@ public sealed class ConfigStore
         ],
     };
 
-    private static void MigrateIfNeeded(AppConfig config)
+    private static bool MigrateIfNeeded(AppConfig config, PortablePaths paths)
     {
+        bool changed = false;
         if (config.SchemaVersion < 1)
         {
             config.SchemaVersion = 1;
+            changed = true;
         }
 
         if (string.IsNullOrWhiteSpace(config.TaskFolder))
         {
             config.TaskFolder = @"\BootAssistant";
+            changed = true;
         }
+
+        // Migrate any legacy trigger-level DelaySeconds up to task-level DelaySeconds and embed Start-Sleep into managed .ps1 scripts
+        foreach (TaskDefinition task in config.Tasks)
+        {
+            int maxTriggerDelay = 0;
+            foreach (TriggerDefinition trig in task.Triggers)
+            {
+                if (trig.DelaySeconds > 0)
+                {
+                    if (trig.DelaySeconds > maxTriggerDelay)
+                    {
+                        maxTriggerDelay = trig.DelaySeconds;
+                    }
+
+                    trig.DelaySeconds = 0;
+                    changed = true;
+                }
+            }
+
+            if (task.DelaySeconds == 0 && maxTriggerDelay > 0)
+            {
+                task.DelaySeconds = maxTriggerDelay;
+                changed = true;
+            }
+
+            if (Ps1DelaySynchronizer.IsPowerShellScriptPath(task.ScriptPath))
+            {
+                string fullPs1 = paths.ResolvePath(task.ScriptPath);
+                if (task.DelaySeconds > 0 && paths.IsInsideBaseDirectory(fullPs1) && File.Exists(fullPs1))
+                {
+                    Ps1DelaySynchronizer.TrySyncPs1File(paths, task.ScriptPath, task.DelaySeconds);
+                }
+                else if (task.DelaySeconds == 0 && Ps1DelaySynchronizer.TryReadEmbeddedDelaySeconds(fullPs1) is { } embeddedSec && embeddedSec > 0)
+                {
+                    task.DelaySeconds = embeddedSec;
+                    changed = true;
+                }
+            }
+        }
+
+        return changed;
     }
 
     private static void EnsureDefaultMappings(AppConfig config)

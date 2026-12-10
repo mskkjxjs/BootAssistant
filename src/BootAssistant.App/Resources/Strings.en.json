@@ -84,6 +84,7 @@
   "Tasks_LastResult": "Last result: ",
   "Tasks_NeverRun": "Never run",
   "Tasks_EventDriven": "Event-driven",
+  "Tasks_DelayBadgeFmt": "⏱ Delay {0}s",
   "Tip_UacAdmin": "Requires Administrator privileges (UAC)",
 
   "Organize_GroupsTitle": "Task Groups",
@@ -112,6 +113,8 @@
   "Editor_ScriptPlaceholder": "e.g. data\\scripts\\demo.ps1 or D:\\Tools\\App.exe",
   "Editor_Browse": "Browse…",
   "Editor_ImportToManaged": "Copy into data\\scripts (store as portable relative path)",
+  "Editor_DelaySeconds": "Startup Delay (seconds)",
+  "Editor_DelayHint": "Writes Start-Sleep directly into managed .ps1 scripts (or waits in Runner for .exe/.bat/.py); applies consistently to both Run Now and scheduled triggers.",
   "Editor_ScriptType": "Script / App Type",
   "Editor_PsEdition": "PowerShell Edition",
   "Editor_InterpreterOverride": "Interpreter Override (optional; leave blank for auto resolution)",

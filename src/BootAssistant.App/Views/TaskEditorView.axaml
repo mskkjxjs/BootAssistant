@@ -68,12 +68,22 @@
                                     <CheckBox Content="{Binding L[Editor_ImportToManaged]}" IsChecked="{Binding CopyIntoManagedScripts}" />
                                 </StackPanel>
 
-                                <!-- Window Style selector right on General tab for easy access -->
+                                <!-- Window Style & Task-level Delay side-by-side on General tab -->
                                 <StackPanel Spacing="4">
-                                    <TextBlock Text="{Binding L[WinStyle_Label]}" FontWeight="SemiBold" />
-                                    <ComboBox ItemsSource="{Binding WindowStyleChoices}"
-                                              SelectedItem="{Binding SelectedWindowStyle}"
-                                              HorizontalAlignment="Stretch" />
+                                    <Grid ColumnDefinitions="*,12,180">
+                                        <StackPanel Grid.Column="0" Spacing="4">
+                                            <TextBlock Text="{Binding L[WinStyle_Label]}" FontWeight="SemiBold" />
+                                            <ComboBox ItemsSource="{Binding WindowStyleChoices}"
+                                                      SelectedItem="{Binding SelectedWindowStyle}"
+                                                      HorizontalAlignment="Stretch" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2" Spacing="4">
+                                            <TextBlock Text="{Binding L[Editor_DelaySeconds]}" FontWeight="SemiBold" />
+                                            <NumericUpDown Value="{Binding DelaySeconds}" Minimum="0" Maximum="86400" FormatString="0" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="{Binding L[Editor_DelayHint]}" FontSize="11.5" Opacity="0.65" TextWrapping="Wrap" />
                                 </StackPanel>
 
                                 <Grid ColumnDefinitions="*,12,*">
@@ -238,13 +248,11 @@
                                                         <TextBox Text="{Binding NetworkNameFilter}" PlaceholderText="{Binding L[Trig_NetworkFilterPlaceholder]}" />
                                                     </StackPanel>
 
-                                                    <!-- Common Delay / Random Delay -->
-                                                    <Grid ColumnDefinitions="Auto,120,16,Auto,120,*">
-                                                        <TextBlock Grid.Column="0" Text="{Binding L[Trig_DelaySeconds]}" VerticalAlignment="Center" FontSize="12" Opacity="0.75" Margin="0,0,6,0" />
-                                                        <NumericUpDown Grid.Column="1" Value="{Binding DelaySeconds}" Minimum="0" Maximum="86400" FormatString="0" />
-                                                        <TextBlock Grid.Column="3" Text="{Binding L[Trig_RandomDelaySeconds]}" VerticalAlignment="Center" FontSize="12" Opacity="0.75" Margin="0,0,6,0" />
-                                                        <NumericUpDown Grid.Column="4" Value="{Binding RandomDelaySeconds}" Minimum="0" Maximum="86400" FormatString="0" />
-                                                    </Grid>
+                                                    <!-- Common Random Delay (optional jitter) -->
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <TextBlock Text="{Binding L[Trig_RandomDelaySeconds]}" VerticalAlignment="Center" FontSize="12" Opacity="0.75" />
+                                                        <NumericUpDown Value="{Binding RandomDelaySeconds}" Minimum="0" Maximum="86400" Width="130" FormatString="0" />
+                                                    </StackPanel>
                                                 </StackPanel>
                                             </Border>
                                         </DataTemplate>

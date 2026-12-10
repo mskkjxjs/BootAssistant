@@ -15,6 +15,7 @@ public sealed class ScriptTemplate
     public string ScriptExtension { get; set; } = ".ps1";
     public List<TemplateParameter> Parameters { get; set; } = [];
     public List<TriggerDefinition> RecommendedTriggers { get; set; } = [];
+    public int RecommendedDelaySeconds { get; set; }
     public bool RecommendedHideWindow { get; set; } = true;
     public TaskWindowStyle RecommendedWindowStyle { get; set; } = TaskWindowStyle.Hidden;
 

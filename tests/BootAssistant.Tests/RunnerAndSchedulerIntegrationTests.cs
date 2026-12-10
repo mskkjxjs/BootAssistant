@@ -129,6 +129,54 @@ public sealed class RunnerAndSchedulerIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Runner_AppliesStartupDelayForBatch_AndAvoidsDoubleDelayForManagedPs1()
+    {
+        // 1. Batch file without embedded sleep -> Runner must wait DelaySeconds (1s) even on manual trigger
+        string batPath = Path.Combine(_paths.ScriptsDirectory, "delayed.bat");
+        File.WriteAllText(batPath, "@echo off\r\necho BatchDelayedDone\r\n");
+
+        TaskDefinition batTask = new()
+        {
+            Id = "delaybat01",
+            Name = "DelayedBatch",
+            ScriptPath = _paths.ToPortablePath(batPath),
+            DelaySeconds = 1,
+        };
+
+        // 2. Managed .ps1 with embedded Start-Sleep -Seconds 1 -> must sleep ~1s total (NOT 1s + 1s = 2s!)
+        string ps1Path = Path.Combine(_paths.ScriptsDirectory, "delayed.ps1");
+        File.WriteAllText(ps1Path, "# Header\r\nWrite-Output 'Ps1DelayedDone'\r\n", new UTF8Encoding(true));
+        Ps1DelaySynchronizer.TrySyncPs1File(_paths, _paths.ToPortablePath(ps1Path), 1);
+
+        TaskDefinition ps1Task = new()
+        {
+            Id = "delayps101",
+            Name = "DelayedPs1",
+            ScriptPath = _paths.ToPortablePath(ps1Path),
+            DelaySeconds = 1,
+        };
+
+        ConfigStore cfgStore = new(_paths);
+        AppConfig cfg = cfgStore.Load();
+        cfg.Tasks.Add(batTask);
+        cfg.Tasks.Add(ps1Task);
+        cfgStore.Save(cfg);
+
+        Stopwatch swBat = Stopwatch.StartNew();
+        int batCode = await Program.Main(["run", "--id", batTask.Id, "--trigger", "manual", "--force", "--base", _tempDir]);
+        swBat.Stop();
+        Assert.Equal(0, batCode);
+        Assert.True(swBat.ElapsedMilliseconds >= 850, $"Expected Runner pre-launch delay >= 850ms for .bat, got {swBat.ElapsedMilliseconds}ms");
+
+        Stopwatch swPs1 = Stopwatch.StartNew();
+        int ps1Code = await Program.Main(["run", "--id", ps1Task.Id, "--trigger", "manual", "--force", "--base", _tempDir]);
+        swPs1.Stop();
+        Assert.Equal(0, ps1Code);
+        Assert.True(swPs1.ElapsedMilliseconds >= 850, $"Expected embedded ps1 delay >= 850ms, got {swPs1.ElapsedMilliseconds}ms");
+        Assert.True(swPs1.ElapsedMilliseconds < 2800, $"Expected no double-delay on managed .ps1, got {swPs1.ElapsedMilliseconds}ms");
+    }
+
+    [Fact]
     public async Task Runner_TimeoutTerminatesEntireChildProcessTreeViaJobObject()
     {
         string pidFile = Path.Combine(_tempDir, "grandchild.pid");

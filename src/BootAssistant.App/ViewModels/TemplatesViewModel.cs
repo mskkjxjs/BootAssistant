@@ -159,7 +159,12 @@ public partial class TemplatesViewModel : ViewModelBase
     private string _taskNameInput = string.Empty;
 
     [ObservableProperty]
+    private decimal _delaySecondsInput;
+
+    [ObservableProperty]
     private string _scriptPreviewText = string.Empty;
+
+    partial void OnDelaySecondsInputChanged(decimal value) => UpdatePreview();
 
     partial void OnSelectedTemplateChanged(TemplateCardViewModel? value)
     {
@@ -170,6 +175,7 @@ public partial class TemplatesViewModel : ViewModelBase
         {
             TaskNameInput = string.Empty;
             _defaultTemplateTaskName = string.Empty;
+            DelaySecondsInput = 0;
             ScriptPreviewText = string.Empty;
             HasParameters = false;
             return;
@@ -178,6 +184,7 @@ public partial class TemplatesViewModel : ViewModelBase
         bool isEn = L.IsEnglish;
         _defaultTemplateTaskName = value.DisplayName;
         TaskNameInput = value.DisplayName;
+        DelaySecondsInput = value.Model.RecommendedDelaySeconds;
 
         foreach (TemplateParameter p in value.Model.Parameters)
         {
@@ -247,6 +254,7 @@ public partial class TemplatesViewModel : ViewModelBase
                 SelectedTemplate.Model,
                 values,
                 TaskNameInput.Trim(),
+                (int)Math.Max(0, DelaySecondsInput),
                 L.IsEnglish);
 
             _state.Toast.Success(L.Bi(
@@ -272,6 +280,11 @@ public partial class TemplatesViewModel : ViewModelBase
         foreach (TemplateParamInputViewModel p in ParameterInputs)
         {
             rendered = rendered.Replace("{{" + p.Key + "}}", p.Value ?? string.Empty, StringComparison.Ordinal);
+        }
+
+        if (SelectedTemplate.Model.ScriptExtension.Equals(".ps1", StringComparison.OrdinalIgnoreCase))
+        {
+            rendered = Ps1DelaySynchronizer.ApplyDelayBlockToContent(rendered, (int)Math.Max(0, DelaySecondsInput));
         }
 
         ScriptPreviewText = rendered;
