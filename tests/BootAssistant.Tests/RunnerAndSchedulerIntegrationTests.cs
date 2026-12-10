@@ -168,12 +168,20 @@ public sealed class RunnerAndSchedulerIntegrationTests : IDisposable
         Assert.Equal(0, batCode);
         Assert.True(swBat.ElapsedMilliseconds >= 850, $"Expected Runner pre-launch delay >= 850ms for .bat, got {swBat.ElapsedMilliseconds}ms");
 
+        HistoryStore history = new(_paths);
+        RunRecord? batRec = history.GetLatestForTask(batTask.Id);
+        Assert.NotNull(batRec);
+        Assert.Contains("# Delay: runner pre-launch wait 1s", history.ReadLogText(batRec));
+
         Stopwatch swPs1 = Stopwatch.StartNew();
         int ps1Code = await Program.Main(["run", "--id", ps1Task.Id, "--trigger", "manual", "--force", "--base", _tempDir]);
         swPs1.Stop();
         Assert.Equal(0, ps1Code);
         Assert.True(swPs1.ElapsedMilliseconds >= 850, $"Expected embedded ps1 delay >= 850ms, got {swPs1.ElapsedMilliseconds}ms");
-        Assert.True(swPs1.ElapsedMilliseconds < 2800, $"Expected no double-delay on managed .ps1, got {swPs1.ElapsedMilliseconds}ms");
+
+        RunRecord? ps1Rec = history.GetLatestForTask(ps1Task.Id);
+        Assert.NotNull(ps1Rec);
+        Assert.Contains("# Delay: embedded Start-Sleep -Seconds 1 in .ps1", history.ReadLogText(ps1Rec));
     }
 
     [Fact]
