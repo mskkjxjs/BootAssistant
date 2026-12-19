@@ -33,9 +33,15 @@ jobs:
       - name: Resolve version
         id: ver
         shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          $rawTag = if ('${{ inputs.tag }}') { '${{ inputs.tag }}' } elseif ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}' } else { '' }
-          $semver = if ($rawTag -match '^v?(?<v>\d+\.\d+\.\d+)') { $Matches['v'] } else { '2.0.0' }
+          $rawTag = if ($env:INPUT_TAG) { $env:INPUT_TAG } elseif ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { '' }
+          $semver = ([xml](Get-Content -Raw Directory.Build.props)).Project.PropertyGroup.Version
+          if ($rawTag) {
+            if ($rawTag -cnotmatch '^v\d+\.\d+\.\d+$') { throw "Expected a stable release tag vX.Y.Z" }
+            $semver = $rawTag.Substring(1)
+          }
           $isRelease = [bool](-not [string]::IsNullOrWhiteSpace($rawTag))
           Add-Content -Path $env:GITHUB_OUTPUT -Value "tag=$rawTag"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$semver"
@@ -74,7 +80,7 @@ jobs:
           New-Item -ItemType Directory -Path bundle/data/scripts -Force | Out-Null
           New-Item -ItemType Directory -Path bundle/data/templates -Force | Out-Null
           New-Item -ItemType Directory -Path bundle/data/logs -Force | Out-Null
-          Set-Content -Path bundle/data/README.txt -Value "Boot Assistant 2.0 Portable Data Directory`r`nAll settings (config.json), run history (history.db), logs, and managed scripts are stored here." -Encoding UTF8
+          Set-Content -Path bundle/data/README.txt -Value "Boot Assistant Portable Data Directory`r`nAll settings (config.json), run history (history.db), logs, and managed scripts are stored here." -Encoding UTF8
 
           Copy-Item -Path publish/gui/BootAssistant.exe -Destination bundle/BootAssistant.exe -Force
           Copy-Item -Path publish/runner/BootAssistant.Runner.exe -Destination bundle/BootAssistant.Runner.exe -Force
@@ -86,6 +92,12 @@ jobs:
             "BootAssistant-ci-win-x64.zip"
           }
           Compress-Archive -Path bundle\* -DestinationPath $zipName -Force
+          # Stable URL for the portable updater: releases/latest/download/BootAssistant-update.json
+          [ordered]@{
+            version = '${{ steps.ver.outputs.version }}'
+            size = (Get-Item -LiteralPath $zipName).Length
+            sha256 = (Get-FileHash -LiteralPath $zipName -Algorithm SHA256).Hash
+          } | ConvertTo-Json | Set-Content -LiteralPath BootAssistant-update.json -Encoding utf8NoBOM
           Add-Content -Path $env:GITHUB_OUTPUT -Value "zip=$zipName"
 
       - name: Upload Build Artifact
@@ -101,6 +113,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "${{ steps.ver.outputs.tag }}" `
-            "${{ steps.pkg.outputs.zip }}" `
+            "${{ steps.pkg.outputs.zip }}" BootAssistant-update.json `
             --title "BootAssistant ${{ steps.ver.outputs.tag }}" `
             --generate-notes

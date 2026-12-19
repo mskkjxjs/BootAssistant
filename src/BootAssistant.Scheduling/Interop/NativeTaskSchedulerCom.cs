@@ -12,6 +12,7 @@ internal static unsafe partial class NativeTaskSchedulerCom
 
     private const uint ClsctxInprocServer = 0x1;
     private const int TaskCreateOrUpdate = 6;
+    private const int TaskUpdate = 4;
     private const int TaskEnumHidden = 1;
     private const int TaskLogonNone = 0;
     private const int HResultFileNotFound = unchecked((int)0x80070002);
@@ -171,9 +172,13 @@ internal static unsafe partial class NativeTaskSchedulerCom
             }
         }
 
-        public void RegisterTaskXml(string folderPath, string taskName, string xml)
+        public void RegisterTaskXml(string folderPath, string taskName, string xml, bool updateOnly = false)
         {
-            IntPtr folder = OpenOrCreateFolder(folderPath, createIfMissing: true);
+            IntPtr folder = OpenOrCreateFolder(folderPath, createIfMissing: !updateOnly);
+            if (folder == IntPtr.Zero)
+            {
+                Marshal.ThrowExceptionForHR(HResultPathNotFound);
+            }
             try
             {
                 IntPtr bstrName = Marshal.StringToBSTR(taskName);
@@ -188,7 +193,7 @@ internal static unsafe partial class NativeTaskSchedulerCom
                         folder,
                         bstrName,
                         bstrXml,
-                        TaskCreateOrUpdate,
+                        updateOnly ? TaskUpdate : TaskCreateOrUpdate,
                         ComVariant.Empty,
                         ComVariant.Empty,
                         TaskLogonNone,

@@ -16,6 +16,7 @@ public sealed class AppConfig
 public sealed class GlobalSettings
 {
     public string Language { get; set; } = "zh-CN";
+    public bool CheckForUpdatesOnStartup { get; set; }
     public AppThemePreference Theme { get; set; } = AppThemePreference.System;
     public string DefaultPowerShell { get; set; } = "powershell.exe";
     public List<InterpreterMapping> InterpreterMappings { get; set; } = InterpreterMapping.CreateDefaults();

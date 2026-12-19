@@ -67,6 +67,11 @@ public partial class App : Application
         services.AddSingleton<TaskValidator>();
         services.AddSingleton<TemplateService>();
         services.AddSingleton<TaskSyncService>();
+        services.AddSingleton(_ => new ReleaseUpdateService(new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(25),
+            MaxResponseContentBufferSize = 16 * 1024, // Manifest only. Packages are streamed.
+        }));
         services.AddSingleton<ToastService>();
         services.AddSingleton<AppStateService>();
 

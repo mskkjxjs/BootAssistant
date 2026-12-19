@@ -87,6 +87,66 @@ public sealed class AppStateService
         NotifyStateChanged();
     }
 
+    /// <summary>
+    /// Apply detached task edits. The elevated Runner reads config.json, so persist first
+    /// and restore only failed edits if Windows rejects part of a batch.
+    /// </summary>
+    public bool TrySaveTasks(params IReadOnlyList<TaskDefinition> edits)
+    {
+        if (edits.Count == 0) return true;
+
+        List<TaskDefinition> original = Config.Tasks;
+        var previous = original.ToDictionary(static t => t.Id, StringComparer.OrdinalIgnoreCase);
+        var changes = edits.ToDictionary(static t => t.Id, StringComparer.OrdinalIgnoreCase);
+        Config.Tasks = original.Select(t => changes.GetValueOrDefault(t.Id, t)).ToList();
+        Config.Tasks.AddRange(edits.Where(t => !previous.ContainsKey(t.Id)));
+        try
+        {
+            ConfigStore.Save(Config);
+        }
+        catch (Exception ex)
+        {
+            Config.Tasks = original;
+            Toast.Error(ex.Message);
+            NotifyStateChanged();
+            return false;
+        }
+
+        List<string> errors = [];
+        bool cancelled = false;
+        foreach (TaskDefinition edit in edits)
+        {
+            TaskDefinition? before = previous.GetValueOrDefault(edit.Id);
+            if (before is null && !edit.ShouldSchedule) continue;
+            if (!cancelled)
+            {
+                try
+                {
+                    SyncService.SyncSingleTask(Config, edit);
+                    continue;
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error($"Failed to apply task {edit.Id}.", ex);
+                    errors.Add($"{edit.Name}: {SchedulerErrorMapper.FormatFriendlyMessage(ex, Localizer.Instance.IsEnglish)}");
+                    cancelled = SchedulerErrorMapper.IsUserCancelledUac(ex);
+                }
+            }
+
+            if (before is null) Config.Tasks.Remove(edit);
+            else Config.Tasks[Config.Tasks.IndexOf(edit)] = before;
+        }
+
+        if (errors.Count > 0)
+        {
+            try { ConfigStore.Save(Config); }
+            catch (Exception ex) { errors.Add(ex.Message); }
+            Toast.Error(string.Join(Environment.NewLine, errors));
+        }
+        NotifyStateChanged();
+        return errors.Count == 0;
+    }
+
     public void ApplyThemePreference(AppThemePreference pref)
     {
         if (Application.Current is null)

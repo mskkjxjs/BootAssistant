@@ -1,5 +1,13 @@
 using System.Diagnostics;
 using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using BootAssistant.App.Services;
+using BootAssistant.App.ViewModels;
 using BootAssistant.Core;
 using BootAssistant.Core.Models;
 using BootAssistant.Core.Services;
@@ -326,6 +334,161 @@ public sealed class RunnerAndSchedulerIntegrationTests : IDisposable
 
         HistoryPageResult page = store.QueryPage(new HistoryQueryFilter { PageSize = 50 });
         Assert.Equal(12, page.TotalCount);
+    }
+
+    [Fact]
+    public void TaskEditorAndList_SaveToggleEditRenameAndBatchAffectOnlySelectedSchedules()
+    {
+        AppBuilder.Configure<App.App>().UseHeadless(new AvaloniaHeadlessPlatformOptions()).SetupWithoutStarting();
+        string folder = $@"\BootAssistant.Test_{Guid.NewGuid():N}";
+        ConfigStore store = new(_paths);
+        InterpreterResolver resolver = new(_paths);
+        TaskSyncService sync = new(_paths, store, resolver);
+        AppConfig config = new() { TaskFolder = folder };
+        store.Save(config);
+        AppStateService state = new(_paths, store, new HistoryStore(_paths), resolver,
+            new TaskValidator(_paths, resolver), new TemplateService(_paths), sync, new ToastService(), new AppLogger(_paths, "Tests"));
+        TasksViewModel tasks = new(state);
+        string path = Path.Combine(_paths.ScriptsDirectory, "noop.ps1");
+        File.WriteAllText(path, "# test");
+        Window window = new() { Content = tasks, Width = 1240, Height = 800 };
+
+        void Render()
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        void ClickTaskSwitch()
+        {
+            Render();
+            ToggleSwitch toggle = window.GetVisualDescendants().OfType<ToggleSwitch>()
+                .Single(c => c.DataContext is TaskRowViewModel && c.IsEffectivelyVisible);
+            Point center = toggle.TranslatePoint(new Point(18, toggle.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(center, MouseButton.Left);
+            window.MouseUp(center, MouseButton.Left);
+            Render();
+        }
+
+        try
+        {
+            window.Show();
+            tasks.CreateNewTask();
+            tasks.Editor.ApplyPickedScriptFile(path);
+            Render();
+            Button save = window.GetVisualDescendants().OfType<Button>().Single(b => b.Command == tasks.Editor.SaveCommand);
+            Assert.Equal("保存", save.Content);
+            Assert.False(tasks.Editor.IsTaskEnabled);
+            tasks.Editor.SaveCommand.Execute(null);
+            Assert.False(tasks.Editor.IsOpen);
+            Assert.False(Assert.Single(store.Load().Tasks).IsEnabled);
+            Assert.Empty(sync.QueryRegisteredTasks(folder));
+            Assert.Empty(sync.DetectDriftAndAlerts(state.Config));
+
+            ClickTaskSwitch();
+            var initial = Assert.Single(sync.QueryRegisteredTasks(folder));
+            Assert.True(initial.IsEnabled);
+            Assert.True(Assert.Single(store.Load().Tasks).IsEnabled);
+
+            Render();
+            Assert.Single(tasks.FilteredTasks).EditCommand.Execute(null);
+            tasks.Editor.Name = "Renamed";
+            tasks.Editor.Description = "New description";
+            tasks.Editor.SaveCommand.Execute(null);
+            var renamed = Assert.Single(sync.QueryRegisteredTasks(folder));
+            Assert.NotEqual(initial.Name, renamed.Name);
+            Assert.Equal(initial.ManagedTaskId, renamed.ManagedTaskId);
+            Assert.Contains("New description", renamed.Xml);
+
+            // Windows rejects control characters in task XML. Both the file and
+            // the working registration must keep their previous definitions.
+            Render();
+            Assert.Single(tasks.FilteredTasks).EditCommand.Execute(null);
+            tasks.Editor.Name = "Invalid";
+            tasks.Editor.Description = "Invalid\u0001XML";
+            tasks.Editor.SaveCommand.Execute(null);
+            Assert.True(tasks.Editor.IsOpen);
+            Assert.Equal("Renamed", Assert.Single(store.Load().Tasks).Name);
+            Assert.Equal(renamed.Name, Assert.Single(sync.QueryRegisteredTasks(folder)).Name);
+            tasks.Editor.ConfirmDiscardCommand.Execute(null);
+
+            ClickTaskSwitch();
+            Assert.Empty(sync.QueryRegisteredTasks(folder));
+            Assert.False(Assert.Single(store.Load().Tasks).IsEnabled);
+            tasks.IsCardView = true;
+            ClickTaskSwitch();
+            Assert.Single(sync.QueryRegisteredTasks(folder));
+            ClickTaskSwitch();
+            Assert.Empty(sync.QueryRegisteredTasks(folder));
+            tasks.IsCardView = false;
+            Assert.Single(tasks.FilteredTasks).EditCommand.Execute(null);
+            tasks.Editor.Name = "Off";
+            tasks.Editor.SaveCommand.Execute(null);
+            Assert.Empty(sync.QueryRegisteredTasks(folder));
+
+            tasks.CreateNewTask();
+            tasks.Editor.ApplyPickedScriptFile(path);
+            tasks.Editor.IsTaskEnabled = true;
+            tasks.Editor.SaveCommand.Execute(null);
+            var second = Assert.Single(sync.QueryRegisteredTasks(folder));
+            Render();
+            tasks.FilteredTasks.Single(row => row.Name == "Off").IsSelected = true;
+            tasks.BatchSetEnabledCommand.Execute("true");
+            Assert.Equal(2, sync.QueryRegisteredTasks(folder).Count);
+            Render();
+            tasks.BatchSetEnabledCommand.Execute("false");
+            Assert.Equal(second.Name, Assert.Single(sync.QueryRegisteredTasks(folder)).Name);
+            Assert.Empty(sync.DetectDriftAndAlerts(store.Load()));
+        }
+        finally
+        {
+            window.Close();
+            sync.RemoveAllScheduledTasks(folder, allowElevationPrompt: false);
+        }
+    }
+
+    [Fact]
+    public void Repair_RemovesLegacyAndRenamedRegistrations_AndNeverResurrectsDisabledTasks()
+    {
+        string folder = $@"\BootAssistant.Test_{Guid.NewGuid():N}";
+        TaskSyncService sync = new(_paths, new ConfigStore(_paths), new InterpreterResolver(_paths));
+        TaskDefinition task = new()
+        {
+            Name = "Cron",
+            Triggers = [new CronTrigger { Expression = "0 0 1 1 *" }],
+        };
+        AppConfig config = new() { TaskFolder = folder, Tasks = [task] };
+        try
+        {
+            sync.SyncSingleTaskDirect(config, task);
+            task.IsEnabled = false;
+            task.Name = "Changed while off";
+            Assert.Equal(DriftKind.DefinitionOutOfSync, Assert.Single(sync.DetectDriftAndAlerts(config)).Kind);
+            Assert.Empty(sync.SyncAllDirect(config, removeOrphans: false).Errors);
+            Assert.Empty(sync.QueryRegisteredTasks(folder));
+            Assert.Empty(sync.DetectDriftAndAlerts(config));
+            Assert.Equal(1, sync.SyncAllDirect(config, removeOrphans: true).Unchanged);
+
+            task.IsEnabled = true;
+            sync.RollCronTriggersIfNeeded(config, task); // Simulate a Runner with an old snapshot.
+            Assert.Empty(sync.QueryRegisteredTasks(folder));
+            sync.SyncSingleTaskDirect(config, task);
+            Assert.Single(sync.QueryRegisteredTasks(folder));
+
+            task.Triggers[0].IsEnabled = false;
+            sync.SyncSingleTaskDirect(config, task);
+            Assert.Empty(sync.QueryRegisteredTasks(folder));
+            Assert.Empty(sync.SyncAllDirect(config, removeOrphans: true).Errors);
+            Assert.Empty(sync.QueryRegisteredTasks(folder));
+            task.Triggers.Clear();
+            sync.SyncSingleTaskDirect(config, task);
+            Assert.Empty(sync.QueryRegisteredTasks(folder));
+        }
+        finally
+        {
+            sync.RemoveAllScheduledTasks(folder, allowElevationPrompt: false);
+        }
     }
 
     [Fact]

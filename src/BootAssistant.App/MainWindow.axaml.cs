@@ -109,6 +109,13 @@ public partial class MainWindow : FAAppWindow
             return;
         }
 
+        if (Program.UpdateSucceeded == true)
+            vm.Toast.Success(vm.L.Format("Update_Completed", Services.ReleaseUpdateService.CurrentVersion));
+        else if (Program.UpdateSucceeded == false)
+            vm.Toast.Error(vm.L["Update_InstallFailed"]);
+        else if (vm.SettingsVm.CheckForUpdatesOnStartup)
+            _ = vm.SettingsVm.CheckAsync(atStartup: true);
+
         WindowPlacement? wp = vm.State.Config.Settings.WindowPlacement;
         if (wp is null)
         {
@@ -136,6 +143,13 @@ public partial class MainWindow : FAAppWindow
     {
         if (DataContext is not MainWindowViewModel vm)
         {
+            return;
+        }
+
+        if (vm.SettingsVm.IsDownloading)
+        {
+            e.Cancel = true;
+            if (!vm.SettingsVm.IsRestarting) vm.SettingsVm.InstallUpdateCommand.Cancel();
             return;
         }
 

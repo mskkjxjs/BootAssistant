@@ -6,7 +6,6 @@ using BootAssistant.App.Services;
 using BootAssistant.Core;
 using BootAssistant.Core.Models;
 using BootAssistant.Core.Services;
-using BootAssistant.Scheduling;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FluentAvalonia.UI.Controls;
@@ -359,15 +358,13 @@ public partial class TriggerItemEditorViewModel : ViewModelBase
 public partial class TaskEditorViewModel : ViewModelBase
 {
     private readonly AppStateService _state;
-    private readonly Action _onSavedCallback;
     private string _editingTaskId = string.Empty;
     private DateTimeOffset _createdAt = DateTimeOffset.Now;
     private bool _loading;
 
-    public TaskEditorViewModel(AppStateService state, Action onSavedCallback)
+    public TaskEditorViewModel(AppStateService state)
     {
         _state = state;
-        _onSavedCallback = onSavedCallback;
         Localizer.Instance.LanguageChanged += RebuildOptionLists;
         RebuildOptionLists();
     }
@@ -488,7 +485,7 @@ public partial class TaskEditorViewModel : ViewModelBase
             Triggers.Add(new TriggerItemEditorViewModel(new LogonTrigger(), RemoveTrigger, MarkDirtyAndValidate));
         }
 
-        IsTaskEnabled = source.IsEnabled;
+        IsTaskEnabled = !isNew && source.IsEnabled;
         SelectedWindowStyle = WindowStyleChoices.FirstOrDefault(x => x.Value == source.Options.WindowStyle) ?? WindowStyleChoices[0];
         CaptureOutput = source.Options.CaptureOutput;
         TimeoutSeconds = source.Options.TimeoutSeconds;
@@ -635,6 +632,19 @@ public partial class TaskEditorViewModel : ViewModelBase
     [RelayCommand]
     private void Save()
     {
+        try
+        {
+            SaveDraft();
+        }
+        catch (Exception ex)
+        {
+            _state.Logger.Error("Failed to save task.", ex);
+            _state.Toast.Error(ex.Message);
+        }
+    }
+
+    private void SaveDraft()
+    {
         TaskDefinition candidate = BuildTaskModel();
 
         // Optional import/copy into data\scripts
@@ -664,9 +674,6 @@ public partial class TaskEditorViewModel : ViewModelBase
             }
         }
 
-        // Write/update/remove Start-Sleep -Seconds N directly inside managed .ps1 scripts
-        Ps1DelaySynchronizer.TrySyncPs1File(_state.Paths, candidate.ScriptPath, candidate.DelaySeconds);
-
         IReadOnlyList<ValidationIssue> issues = _state.TaskValidator.Validate(candidate, _state.Config.Settings, L.IsEnglish);
         PopulateValidationIssues(issues);
 
@@ -676,35 +683,17 @@ public partial class TaskEditorViewModel : ViewModelBase
             return;
         }
 
-        // Persist to config.json first so elevated Runner helper (if needed) reads the updated task definition
-        int existingIdx = _state.Config.Tasks.FindIndex(t => string.Equals(t.Id, candidate.Id, StringComparison.OrdinalIgnoreCase));
-        if (existingIdx >= 0)
+        int oldDelay = Ps1DelaySynchronizer.TryReadEmbeddedDelaySeconds(_state.Paths.ResolvePath(candidate.ScriptPath)) ?? 0;
+        Ps1DelaySynchronizer.TrySyncPs1File(_state.Paths, candidate.ScriptPath, candidate.DelaySeconds);
+        if (!_state.TrySaveTasks(candidate))
         {
-            _state.Config.Tasks[existingIdx] = candidate;
-        }
-        else
-        {
-            _state.Config.Tasks.Add(candidate);
+            Ps1DelaySynchronizer.TrySyncPs1File(_state.Paths, candidate.ScriptPath, oldDelay);
+            return;
         }
 
-        _state.SaveConfig();
-
-        try
-        {
-            _state.SyncService.SyncSingleTask(_state.Config, candidate, allowElevationPrompt: true);
-            _state.Toast.Success(L.Bi(
-                $"任务「{candidate.Name}」已保存并同步至 Windows 计划任务。",
-                $"Task '{candidate.Name}' saved and synced to Windows Task Scheduler."));
-        }
-        catch (Exception ex)
-        {
-            _state.Toast.Error(SchedulerErrorMapper.FormatFriendlyMessage(ex, L.IsEnglish));
-        }
-
+        _state.Toast.Success(L.Bi($"任务「{candidate.Name}」已保存。", $"Task '{candidate.Name}' saved."));
         IsDirty = false;
         IsOpen = false;
-        _onSavedCallback();
-        _state.NotifyStateChanged();
     }
 
     [RelayCommand]

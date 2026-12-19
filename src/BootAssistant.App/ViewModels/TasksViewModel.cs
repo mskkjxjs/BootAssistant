@@ -216,7 +216,7 @@ public partial class TasksViewModel : ViewModelBase
     public TasksViewModel(AppStateService state)
     {
         _state = state;
-        Editor = new TaskEditorViewModel(state, RefreshTasks);
+        Editor = new TaskEditorViewModel(state);
 
         _state.StateChanged += OnStateChanged;
         _state.OpenEditorRequested += (task, isNew) => Editor.OpenForTask(task, isNew);
@@ -395,11 +395,12 @@ public partial class TasksViewModel : ViewModelBase
 
             schedByName.TryGetValue(task.BuildScheduledTaskName(), out RegisteredTaskSnapshot? schedSnap);
             DateTimeOffset? nextTime = schedSnap?.NextRunTime ?? CronHelper.ComputeNextTaskTime(task, now);
-            string nextRunText = !task.IsEnabled
-                ? (isEn ? "Disabled" : "已禁用")
-                : nextTime is not null
-                    ? nextTime.Value.ToString("MM-dd HH:mm")
-                    : L["Tasks_EventDriven"];
+            string nextRunText = task switch
+            {
+                { IsEnabled: false } => L.Bi("已禁用", "Disabled"),
+                { ShouldSchedule: false } => L["TriggerSrc_Manual"],
+                _ => nextTime?.ToString("MM-dd HH:mm") ?? L["Tasks_EventDriven"],
+            };
 
             bool isRunning = _state.ActiveRunningTaskIds.Contains(task.Id) || lastRun?.Status == RunStatus.Running;
             (string lastText, string lastColor) = FormatLastRun(lastRun, schedSnap, isRunning, isEn);
@@ -479,29 +480,8 @@ public partial class TasksViewModel : ViewModelBase
     private void BatchSetEnabled(string enabledFlag)
     {
         bool enable = string.Equals(enabledFlag, "true", StringComparison.OrdinalIgnoreCase);
-        List<TaskDefinition> targets = FilteredTasks.Where(static r => r.IsSelected).Select(static r => r.Model).ToList();
-        if (targets.Count == 0)
-        {
-            return;
-        }
-
-        foreach (TaskDefinition t in targets)
-        {
-            t.IsEnabled = enable;
-            t.UpdatedAt = DateTimeOffset.Now;
-        }
-
-        _state.SaveConfig();
-        try
-        {
-            _state.SyncService.SyncAll(_state.Config, removeOrphans: false, allowElevationPrompt: true, isEnglish: L.IsEnglish);
-        }
-        catch (Exception ex)
-        {
-            _state.Toast.Error(SchedulerErrorMapper.FormatFriendlyMessage(ex, L.IsEnglish));
-        }
-
-        RefreshTasks();
+        _state.TrySaveTasks(FilteredTasks.Where(static row => row.IsSelected)
+            .Select(row => WithEnabled(row.Model, enable)).ToList());
     }
 
     [RelayCommand]
@@ -683,21 +663,17 @@ public partial class TasksViewModel : ViewModelBase
 
     private void OnRowToggleEnabled(TaskRowViewModel row, bool enabled)
     {
-        row.Model.IsEnabled = enabled;
-        row.Model.UpdatedAt = DateTimeOffset.Now;
-        _state.SaveConfig();
+        if (!_state.TrySaveTasks(WithEnabled(row.Model, enabled)))
+        {
+            row.SetEnabledSilently(row.Model.IsEnabled);
+        }
+    }
 
-        try
-        {
-            _state.SyncService.SyncSingleTask(_state.Config, row.Model, allowElevationPrompt: true);
-        }
-        catch (Exception ex)
-        {
-            row.Model.IsEnabled = !enabled;
-            row.SetEnabledSilently(!enabled);
-            _state.SaveConfig();
-            _state.Toast.Error(SchedulerErrorMapper.FormatFriendlyMessage(ex, L.IsEnglish));
-        }
+    private static TaskDefinition WithEnabled(TaskDefinition source, bool enabled)
+    {
+        TaskDefinition edit = CopyForEdit(source);
+        edit.IsEnabled = enabled;
+        return edit;
     }
 
     private void SetTaskWindowStyle(TaskDefinition task, string? styleKey)
@@ -707,9 +683,9 @@ public partial class TasksViewModel : ViewModelBase
             return;
         }
 
-        task.Options.WindowStyle = parsed;
-        task.UpdatedAt = DateTimeOffset.Now;
-        _state.SaveConfig();
+        TaskDefinition edit = CopyForEdit(task);
+        edit.Options.WindowStyle = parsed;
+        if (!_state.TrySaveTasks(edit)) return;
 
         string styleDisplay = parsed switch
         {
@@ -723,14 +699,20 @@ public partial class TasksViewModel : ViewModelBase
             $"Changed '{task.Name}' window mode to: {styleDisplay}"));
     }
 
-    private void DuplicateTask(TaskDefinition source)
+    private static TaskDefinition CopyForEdit(TaskDefinition source)
     {
         string json = JsonSerializer.Serialize(source, CoreJsonContext.Default.TaskDefinition);
         TaskDefinition copy = JsonSerializer.Deserialize(json, CoreJsonContext.Default.TaskDefinition)!;
+        copy.UpdatedAt = DateTimeOffset.Now;
+        return copy;
+    }
+
+    private void DuplicateTask(TaskDefinition source)
+    {
+        TaskDefinition copy = CopyForEdit(source);
         copy.Id = TaskDefinition.NewTaskId();
         copy.Name = L.IsEnglish ? $"{source.Name} (Copy)" : $"{source.Name}（副本）";
         copy.CreatedAt = DateTimeOffset.Now;
-        copy.UpdatedAt = DateTimeOffset.Now;
         Editor.OpenForTask(copy, isNew: true);
     }
 

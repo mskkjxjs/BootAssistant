@@ -38,6 +38,7 @@
         <!-- Main Navigation Shell -->
         <ui:FANavigationView Grid.Row="2"
                              x:Name="RootNav"
+                             IsEnabled="{Binding !SettingsVm.IsRestarting}"
                              PaneDisplayMode="Left"
                              IsBackButtonVisible="False"
                              IsSettingsVisible="False"

@@ -49,9 +49,11 @@ public partial class SettingsViewModel : ViewModelBase
     private readonly AppStateService _state;
     private bool _suppressApply;
 
-    public SettingsViewModel(AppStateService state)
+    public SettingsViewModel(AppStateService state, ReleaseUpdateService updates)
     {
         _state = state;
+        _updates = updates;
+        _checkForUpdatesOnStartup = state.Config.Settings.CheckForUpdatesOnStartup;
         Localizer.Instance.LanguageChanged += RefreshLocalizedTexts;
         LoadFromConfig();
         RescanInterpreters();
@@ -94,8 +96,7 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     private bool _showRemoveAllConfirm;
 
-    public string AppVersionText => "v2.0.1 (.NET 10 · Avalonia 12 · FluentAvalonia 3)";
-    public string RepoUrl => "https://github.com/mskkjxjs/BootAssistant";
+    public string AppVersionText => $"v{ReleaseUpdateService.CurrentVersion} (.NET 10 · Avalonia 12 · FluentAvalonia 3)";
     public string DataDirectoryPath => _state.Paths.DataDirectory;
 
     partial void OnSelectedLanguageChanged(FilterChoice<string>? value)
@@ -283,15 +284,20 @@ public partial class SettingsViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void OpenRepository()
+    private void OpenRepository() => OpenUrl(ReleaseUpdateService.Repository);
+
+    [RelayCommand]
+    private void OpenReleases() => OpenUrl(ReleaseUpdateService.Releases);
+
+    private void OpenUrl(string url)
     {
         try
         {
-            Process.Start(new ProcessStartInfo(RepoUrl) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore browser open failure
+            _state.Toast.Error(ex.Message);
         }
     }
 
@@ -324,6 +330,7 @@ public partial class SettingsViewModel : ViewModelBase
 
     private void RefreshLocalizedTexts()
     {
+        OnPropertyChanged(nameof(UpdateStatus));
         _suppressApply = true;
         RebuildThemeChoices(_state.Config.Settings.Theme);
         RescanInterpreters();

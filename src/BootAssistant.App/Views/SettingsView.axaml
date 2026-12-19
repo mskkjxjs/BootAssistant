@@ -9,6 +9,36 @@
         <StackPanel Spacing="18" Margin="0,0,8,0">
             <TextBlock Text="{Binding L[Settings_Title]}" FontSize="24" FontWeight="SemiBold" />
 
+            <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                        <StackPanel Spacing="4" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding L[Update_Title]}" FontSize="16" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding AppVersionText}" FontSize="12" Opacity="0.7" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="{Binding L[Update_Releases]}" Command="{Binding OpenReleasesCommand}"
+                                VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <Button Grid.Column="2" Content="{Binding L[Update_Check]}" Command="{Binding CheckForUpdatesCommand}"
+                                IsEnabled="{Binding !IsChecking}" IsVisible="{Binding !IsDownloading}" VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding UpdateStatus}" VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap" />
+                        <StackPanel Grid.Column="1" IsVisible="{Binding !IsDownloading}">
+                            <Button Content="{Binding L[Update_Install]}" Command="{Binding InstallUpdateCommand}"
+                                    Classes="accent" IsVisible="{Binding CanInstall}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" IsVisible="{Binding IsDownloading}" Spacing="12" Orientation="Horizontal">
+                            <TextBlock Text="{Binding DownloadProgress, StringFormat='{}{0}%'}" VerticalAlignment="Center" />
+                            <Button Content="{Binding L[Btn_Cancel]}" Command="{Binding InstallUpdateCancelCommand}"
+                                    IsVisible="{Binding !IsRestarting}" />
+                        </StackPanel>
+                    </Grid>
+                    <ProgressBar IsVisible="{Binding IsDownloading}" Value="{Binding DownloadProgress}" Maximum="100" />
+                    <CheckBox Content="{Binding L[Update_AtStartup]}" IsChecked="{Binding CheckForUpdatesOnStartup, Mode=TwoWay}"
+                              IsEnabled="{Binding CanSavePreferences}" />
+                </StackPanel>
+            </Border>
+
             <!-- 1. Appearance & Language -->
             <Border Classes="card">
                 <StackPanel Spacing="14">
@@ -147,7 +177,6 @@
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="4">
                         <TextBlock Text="{Binding L[Settings_About]}" FontSize="16" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding AppVersionText}" Opacity="0.8" />
                         <TextBlock Text="{Binding L[Settings_LicenseText]}" FontSize="12" Opacity="0.65" />
                     </StackPanel>
                     <Button Grid.Column="1" Content="{Binding L[Settings_OpenRepo]}" Command="{Binding OpenRepositoryCommand}" VerticalAlignment="Center" />

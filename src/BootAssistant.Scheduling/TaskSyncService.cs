@@ -79,6 +79,20 @@ public sealed class TaskSyncService
         {
             string schedName = task.BuildScheduledTaskName();
             expectedNames.Add(schedName);
+            RegisteredTaskSnapshot? existing = byManagedId.GetValueOrDefault(task.Id) ?? byName.GetValueOrDefault(schedName);
+            if (!task.ShouldSchedule)
+            {
+                if (existing is not null)
+                {
+                    alerts.Add(new ConsistencyAlert(
+                        DriftKind.DefinitionOutOfSync, task.Id, task.Name, existing.Name,
+                        isEnglish
+                            ? $"Task '{task.Name}' has no active schedule. Repair will remove its Windows registration."
+                            : $"任务「{task.Name}」未启用自动运行，修复将移除残留的 Windows 计划任务。",
+                        task.RequiresElevation));
+                }
+                continue;
+            }
 
             // Check script file & interpreter
             string fullScript = _paths.ResolvePath(task.ScriptPath);
@@ -113,12 +127,6 @@ public sealed class TaskSyncService
                 }
             }
 
-            if (task.Triggers.Count == 0)
-            {
-                continue;
-            }
-
-            RegisteredTaskSnapshot? existing = byManagedId.GetValueOrDefault(task.Id) ?? byName.GetValueOrDefault(schedName);
             if (existing is null)
             {
                 alerts.Add(new ConsistencyAlert(
@@ -192,7 +200,7 @@ public sealed class TaskSyncService
     /// </summary>
     public void SyncSingleTask(AppConfig config, TaskDefinition task, bool allowElevationPrompt = true)
     {
-        if (task.RequiresElevation && !SchedulerErrorMapper.IsCurrentProcessElevated())
+        if (task.ShouldSchedule && task.RequiresElevation && !SchedulerErrorMapper.IsCurrentProcessElevated())
         {
             if (!allowElevationPrompt)
             {
@@ -216,30 +224,68 @@ public sealed class TaskSyncService
     public void SyncSingleTaskDirect(AppConfig config, TaskDefinition task)
     {
         using var session = NativeTaskSchedulerCom.TaskServiceSession.ConnectLocal();
-        IReadOnlyList<RegisteredTaskSnapshot> existingAll = session.ListTasks(config.TaskFolder);
+        ApplyTask(session, config.TaskFolder, task, session.ListTasks(config.TaskFolder), skipUnchanged: false);
+    }
 
+    // Direct edits always rewrite an enabled task. Repairs may skip matching definitions.
+    private bool ApplyTask(
+        NativeTaskSchedulerCom.TaskServiceSession session,
+        string folder,
+        TaskDefinition task,
+        IReadOnlyList<RegisteredTaskSnapshot> registered,
+        bool skipUnchanged)
+    {
         string targetName = task.BuildScheduledTaskName();
-
-        // Remove any renamed previous task sharing the same ManagedTaskId
-        foreach (RegisteredTaskSnapshot snap in existingAll)
+        RegisteredTaskSnapshot? current = registered.FirstOrDefault(s =>
+            string.Equals(s.Name, targetName, StringComparison.OrdinalIgnoreCase));
+        if (current?.ManagedTaskId is { Length: > 0 } id && !string.Equals(id, task.Id, StringComparison.OrdinalIgnoreCase))
         {
-            if (string.Equals(snap.ManagedTaskId, task.Id, StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(snap.Name, targetName, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Scheduled task '{targetName}' belongs to a different task.");
+        }
+
+        bool changed = false;
+        if (task.ShouldSchedule)
+        {
+            string runnerExe = _paths.ResolveRunnerExePath();
+            DateTimeOffset now = DateTimeOffset.Now;
+            bool matches = skipUnchanged && current is { IsEnabled: true } &&
+                string.Equals(current.CommandPath, runnerExe, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(current.ManagedConfigHash, TaskXmlBuilder.ComputeExpectedHash(task, runnerExe, _paths.BaseDirectory, now), StringComparison.OrdinalIgnoreCase) &&
+                (!task.Triggers.Any(static t => t.IsEnabled && t is CronTrigger) || current.NextRunTime > now);
+
+            if (!matches)
             {
-                session.DeleteTaskIfExists(config.TaskFolder, snap.Name);
+                // Register first so a rejected edit cannot erase the working schedule on rename.
+                string xml = TaskXmlBuilder.BuildXml(task, runnerExe, _paths.BaseDirectory, now);
+                session.RegisterTaskXml(folder, targetName, xml);
+                changed = true;
             }
         }
-
-        if (task.Triggers.Count == 0)
+        else if (current is not null || !skipUnchanged)
         {
-            session.DeleteTaskIfExists(config.TaskFolder, targetName);
-            return;
+            changed = session.DeleteTaskIfExists(folder, targetName);
         }
 
-        string runnerExe = _paths.ResolveRunnerExePath();
-        string xml = TaskXmlBuilder.BuildXml(task, runnerExe, _paths.BaseDirectory, DateTimeOffset.Now);
-        session.RegisterTaskXml(config.TaskFolder, targetName, xml);
-        _logger.Info($"Registered/updated scheduled task '{config.TaskFolder}\\{targetName}' for task {task.Id}.");
+        // The name may have changed while the task was disabled. Match its stable id as well.
+        try
+        {
+            foreach (RegisteredTaskSnapshot snap in registered)
+            {
+                if (string.Equals(snap.ManagedTaskId, task.Id, StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(snap.Name, targetName, StringComparison.OrdinalIgnoreCase))
+                {
+                    changed |= session.DeleteTaskIfExists(folder, snap.Name);
+                }
+            }
+        }
+        catch
+        {
+            // If removing the old name failed, don't leave a second live registration.
+            if (current is null && task.ShouldSchedule) session.DeleteTaskIfExists(folder, targetName);
+            throw;
+        }
+
+        return changed;
     }
 
     /// <summary>
@@ -259,7 +305,8 @@ public sealed class TaskSyncService
             string runnerExe = _paths.ResolveRunnerExePath();
             // Advance baseline by 1 second past now so Cronos always picks strictly the next future slot
             string xml = TaskXmlBuilder.BuildXml(task, runnerExe, _paths.BaseDirectory, DateTimeOffset.Now.AddSeconds(1));
-            session.RegisterTaskXml(config.TaskFolder, task.BuildScheduledTaskName(), xml);
+            // A concurrent disable or rename must win over a Runner holding an older config.
+            session.RegisterTaskXml(config.TaskFolder, task.BuildScheduledTaskName(), xml, updateOnly: true);
             _logger.Info($"Rolled forward Cron schedule for task '{task.Name}' ({task.Id}).");
         }
         catch (Exception ex)
@@ -286,19 +333,29 @@ public sealed class TaskSyncService
     /// </summary>
     public SyncReport SyncAll(AppConfig config, bool removeOrphans, bool allowElevationPrompt = true, bool isEnglish = false)
     {
-        bool anyRequiresElevation = config.Tasks.Any(static t => t.Triggers.Count > 0 && t.RequiresElevation);
-        if (anyRequiresElevation && !SchedulerErrorMapper.IsCurrentProcessElevated() && allowElevationPrompt)
+        bool mayElevate = allowElevationPrompt && !SchedulerErrorMapper.IsCurrentProcessElevated();
+        if (!mayElevate || !config.Tasks.Any(static t => t.ShouldSchedule && t.RequiresElevation))
         {
-            string flag = removeOrphans ? "--all --remove-orphans" : "--all";
-            RunElevatedHelper($"elevate-sync --base {InterpreterResolver.QuoteArgument(_paths.BaseDirectory)} {flag}");
-            RecordLastSyncedDirectory(config);
-            return new SyncReport(config.Tasks.Count, 0, 0, UsedElevation: true, []);
+            try
+            {
+                return SyncAllDirect(config, removeOrphans, isEnglish, retryAccessDenied: mayElevate);
+            }
+            catch (Exception ex) when (mayElevate && SchedulerErrorMapper.IsAccessDenied(ex))
+            {
+                // Old registrations may need elevation even when the current config doesn't.
+            }
         }
 
-        return SyncAllDirect(config, removeOrphans, isEnglish);
+        string flag = removeOrphans ? "--all --remove-orphans" : "--all";
+        RunElevatedHelper($"elevate-sync --base {InterpreterResolver.QuoteArgument(_paths.BaseDirectory)} {flag}");
+        RecordLastSyncedDirectory(config);
+        return new SyncReport(config.Tasks.Count, 0, 0, UsedElevation: true, []);
     }
 
     public SyncReport SyncAllDirect(AppConfig config, bool removeOrphans, bool isEnglish = false)
+        => SyncAllDirect(config, removeOrphans, isEnglish, retryAccessDenied: false);
+
+    private SyncReport SyncAllDirect(AppConfig config, bool removeOrphans, bool isEnglish, bool retryAccessDenied)
     {
         int updated = 0;
         int deletedOrphans = 0;
@@ -307,58 +364,21 @@ public sealed class TaskSyncService
 
         using var session = NativeTaskSchedulerCom.TaskServiceSession.ConnectLocal();
         IReadOnlyList<RegisteredTaskSnapshot> existingList = session.ListTasks(config.TaskFolder);
-        Dictionary<string, RegisteredTaskSnapshot> byName = existingList.ToDictionary(static s => s.Name, StringComparer.OrdinalIgnoreCase);
-
-        string runnerExe = _paths.ResolveRunnerExePath();
-        DateTimeOffset now = DateTimeOffset.Now;
-        HashSet<string> activeNames = new(StringComparer.OrdinalIgnoreCase);
 
         foreach (TaskDefinition task in config.Tasks)
         {
-            string targetName = task.BuildScheduledTaskName();
-            if (task.Triggers.Count == 0)
+            try
             {
-                if (byName.ContainsKey(targetName))
+                if (ApplyTask(session, config.TaskFolder, task, existingList, skipUnchanged: true))
                 {
-                    try
-                    {
-                        session.DeleteTaskIfExists(config.TaskFolder, targetName);
-                        updated++;
-                    }
-                    catch (Exception ex)
-                    {
-                        errors.Add($"{task.Name}: {SchedulerErrorMapper.FormatFriendlyMessage(ex, isEnglish)}");
-                    }
+                    updated++;
                 }
                 else
                 {
                     unchanged++;
                 }
-
-                continue;
             }
-
-            activeNames.Add(targetName);
-            string expectedHash = TaskXmlBuilder.ComputeExpectedHash(task, runnerExe, _paths.BaseDirectory, now);
-            bool hasCron = task.Triggers.Any(static t => t.IsEnabled && t is CronTrigger);
-
-            if (byName.TryGetValue(targetName, out RegisteredTaskSnapshot? existing) &&
-                string.Equals(existing.ManagedConfigHash, expectedHash, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(existing.CommandPath, runnerExe, StringComparison.OrdinalIgnoreCase) &&
-                existing.IsEnabled == task.IsEnabled &&
-                (!hasCron || (existing.NextRunTime is { } nextRun && nextRun > now)))
-            {
-                unchanged++;
-                continue;
-            }
-
-            try
-            {
-                string xml = TaskXmlBuilder.BuildXml(task, runnerExe, _paths.BaseDirectory, now);
-                session.RegisterTaskXml(config.TaskFolder, targetName, xml);
-                updated++;
-            }
-            catch (Exception ex)
+            catch (Exception ex) when (!retryAccessDenied || !SchedulerErrorMapper.IsAccessDenied(ex))
             {
                 errors.Add($"{task.Name}: {SchedulerErrorMapper.FormatFriendlyMessage(ex, isEnglish)}");
             }
@@ -366,9 +386,11 @@ public sealed class TaskSyncService
 
         if (removeOrphans)
         {
+            var knownNames = config.Tasks.Select(static t => t.BuildScheduledTaskName()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var knownIds = config.Tasks.Select(static t => t.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (RegisteredTaskSnapshot snap in existingList)
             {
-                if (!activeNames.Contains(snap.Name))
+                if (!knownNames.Contains(snap.Name) && !knownIds.Contains(snap.ManagedTaskId ?? ""))
                 {
                     try
                     {
@@ -377,7 +399,7 @@ public sealed class TaskSyncService
                             deletedOrphans++;
                         }
                     }
-                    catch (Exception ex)
+                    catch (Exception ex) when (!retryAccessDenied || !SchedulerErrorMapper.IsAccessDenied(ex))
                     {
                         errors.Add($"{snap.Name}: {SchedulerErrorMapper.FormatFriendlyMessage(ex, isEnglish)}");
                     }

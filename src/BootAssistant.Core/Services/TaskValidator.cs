@@ -126,14 +126,14 @@ public sealed class TaskValidator
                 isEnglish ? "Timeout cannot be negative." : "超时时间不能为负数。"));
         }
 
-        if (task.Triggers.Count == 0)
+        if (!task.Triggers.Any(static trigger => trigger.IsEnabled))
         {
             issues.Add(new ValidationIssue(
                 ValidationSeverity.Warning,
                 nameof(TaskDefinition.Triggers),
                 isEnglish
-                    ? "No triggers configured. This task will only run manually."
-                    : "当前未添加任何触发器，该任务仅支持手动运行。"));
+                    ? "No active triggers. This task can only run manually."
+                    : "当前没有启用的触发器，该任务仅支持手动运行。"));
         }
 
         for (int i = 0; i < task.Triggers.Count; i++)
@@ -141,14 +141,14 @@ public sealed class TaskValidator
             ValidateTrigger(task.Triggers[i], i, isEnglish, issues);
         }
 
-        if (task.RequiresElevation)
+        if (task.ShouldSchedule && task.RequiresElevation)
         {
             issues.Add(new ValidationIssue(
                 ValidationSeverity.Info,
                 "Elevation",
                 isEnglish
-                    ? "This task uses an elevated trigger or highest privileges. Saving will request UAC Administrator confirmation."
-                    : "该任务包含开机/工作站解锁触发器或勾选了最高权限，保存同步时将按需请求 UAC 管理员授权。"));
+                    ? "Windows may request administrator permission to register this task."
+                    : "该任务包含开机、工作站解锁触发器或勾选了最高权限，注册时可能需要管理员授权。"));
         }
 
         return issues;

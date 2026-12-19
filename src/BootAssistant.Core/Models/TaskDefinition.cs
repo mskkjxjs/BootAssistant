@@ -29,6 +29,9 @@ public sealed class TaskDefinition
     public string ShortId => Id.Length <= 8 ? Id : Id[..8];
 
     [JsonIgnore]
+    public bool ShouldSchedule => IsEnabled && Triggers.Any(static t => t.IsEnabled);
+
+    [JsonIgnore]
     public bool RequiresElevation =>
         Options.RunWithHighestPrivileges || Triggers.Any(static t => t.IsEnabled && t.RequiresElevation);
 

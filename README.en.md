@@ -1,4 +1,4 @@
-# Boot Assistant 2.0
+# Boot Assistant
 
 > A modern, portable Windows automation & program/script scheduler GUI — zero console flashes, 4-mode window control, full execution observability, and rich event/Cron triggers.  
 > Full **简体中文 / English** live UI switching without restart.
@@ -53,7 +53,7 @@ flowchart LR
 
 ## Quick Start (Portable Release)
 
-1. Download `BootAssistant-v2.0.0-win-x64.zip` from [Releases](https://github.com/mskkjxjs/BootAssistant/releases).
+1. Download the portable ZIP ending in `-win-x64.zip` from the [latest release](https://github.com/mskkjxjs/BootAssistant/releases/latest).
 2. Extract to any user-writable directory (e.g. `D:\Tools\BootAssistant` — no .NET runtime installation required):
 
 ```text
@@ -69,7 +69,15 @@ BootAssistant/
    └─ templates/              # Custom user templates
 ```
 
-3. Launch `BootAssistant.exe`, click **New Task** (or drag & drop a script/exe into the window, or pick from **Templates**), and click **Save & Sync**.
+3. Launch `BootAssistant.exe`, choose **New Task**, drag a file into the window or start from a template. Click **Save**. New tasks are off by default and saved locally.
+4. Turn on the task in the list or card view, or select **Enable task** in the editor before saving. With at least one active trigger, the app registers the task under `\BootAssistant\` in Windows Task Scheduler. Saving edits updates the registration and removes the old name after a rename.
+5. Turning off a task or its last active trigger removes its Windows registration. Your configuration and history remain available, and you can still use **Run Now**. Batch switches follow the same rules.
+
+## Updating the portable app
+
+- **Upgrading from v2.0.1 or earlier** — Close the app, download the latest ZIP and replace `BootAssistant.exe` and `BootAssistant.Runner.exe` in your current folder. Keep `data\` intact. Use **Settings → Detect & Sync All Scheduled Tasks** once to remove leftover disabled registrations from older versions.
+- **Starting with v2.1.0** — Select **Settings → Software Updates → Check for updates**, then **Download and restart** when an update is available. **Check for updates at startup** is off by default. Enabling it only checks and notifies you.
+- The app reads `BootAssistant-update.json` from the latest stable release in this repository, checks the ZIP size and SHA-256, and replaces only the two executables. It keeps temporary backups for rollback. Use **View release** for a manual download if network or folder permissions prevent updates.
 
 ## Building from Source
 
@@ -99,7 +107,7 @@ dotnet publish src/BootAssistant.Runner -c Release -r win-x64 -p:EnableRunnerAot
 ## FAQ
 
 **Q: Does Boot Assistant require Administrator privileges?**  
-No for everyday use. Logon (current user), Interval, Daily/Weekly/Monthly, Cron, Idle, and Network Connected triggers register and run under your interactive user token without storing passwords. UAC elevation is requested on demand *only* when saving a task that uses System Boot, Workstation Unlock, or "Run with highest privileges" — keeping the GUI non-elevated so Explorer drag-and-drop always works.
+Everyday use requires no administrator privileges. Logon (current user), Interval, Daily/Weekly/Monthly, Cron, Idle, and Network Connected triggers run under your interactive user token without storing passwords. Windows may request UAC permission to enable, edit or remove elevated tasks. The main window stays at normal privileges so Explorer drag-and-drop continues to work.
 
 **Q: How do I change the window mode of an app added from the Delayed/Minimized App Launch template?**  
 In the **Tasks** page, right-click the task → **Window Mode** (or click **Edit** and use the **Window Mode** dropdown on the General tab) to switch between *Hidden*, *Minimized*, *Normal Window*, and *Maximized* at any time without editing the script.

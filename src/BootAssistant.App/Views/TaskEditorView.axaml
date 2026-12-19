@@ -166,7 +166,7 @@
                                                             <TextBlock Text="{Binding SummaryText}" FontWeight="SemiBold" />
                                                             <TextBlock Text="{Binding NextRunPreviewText}" FontSize="12" Foreground="#3B82F6" />
                                                         </StackPanel>
-                                                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsEnabled}" OnContent="" OffContent="" Margin="8,0" />
+                                                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsEnabled, Mode=TwoWay}" OnContent="" OffContent="" Margin="8,0" />
                                                         <Button Grid.Column="2" Content="✕" Command="{Binding RemoveCommand}" />
                                                     </Grid>
 
@@ -360,10 +360,13 @@
                 </ScrollViewer>
 
                 <!-- Drawer Footer -->
-                <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
-                    <Button Content="{Binding L[Btn_Cancel]}" Command="{Binding RequestCloseCommand}" Padding="18,8" />
-                    <Button Content="{Binding L[Btn_Save]}" Classes="accent" Command="{Binding SaveCommand}" Padding="20,8" />
-                </StackPanel>
+                <Grid Grid.Row="4" ColumnDefinitions="*,Auto,10,Auto">
+                    <ToggleSwitch IsChecked="{Binding IsTaskEnabled, Mode=TwoWay}"
+                                  OnContent="{Binding L[Editor_EnableTask]}" OffContent="{Binding L[Editor_EnableTask]}"
+                                  ToolTip.Tip="{Binding L[Editor_EnableHint]}" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="{Binding L[Btn_Cancel]}" Command="{Binding RequestCloseCommand}" Padding="18,8" />
+                    <Button Grid.Column="3" Content="{Binding L[Btn_Save]}" Classes="accent" Command="{Binding SaveCommand}" Padding="20,8" />
+                </Grid>
             </Grid>
         </Border>
     </Grid>
